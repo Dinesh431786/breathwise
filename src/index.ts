@@ -1,3 +1,4 @@
+import express from "express";
 import { AirQualityAgent } from "./agent/agent.js";
 import { createGeminiClient, parseThinkingLevel } from "./agent/gemini.js";
 import { loadConfig } from "./config.js";
@@ -27,17 +28,23 @@ const agent = new AirQualityAgent({
   logger: console,
 });
 
-const app = createApp({
-  agent,
-  rateLimitPerMinute: config.chatRateLimitPerMinute,
-  modelName: config.primaryModel,
-  logger: console,
-});
+/** Root server: hosts the BreatheWise app (this file is the Vercel/Node entrypoint). */
+const server = express();
+server.disable("x-powered-by");
+server.set("trust proxy", 1);
+server.use(
+  createApp({
+    agent,
+    rateLimitPerMinute: config.chatRateLimitPerMinute,
+    modelName: config.primaryModel,
+    logger: console,
+  }),
+);
 
 if (!process.env.VERCEL) {
-  app.listen(config.port, () => {
+  server.listen(config.port, () => {
     console.info(`BreatheWise running at http://localhost:${config.port} (model: ${config.primaryModel})`);
   });
 }
 
-export default app;
+export default server;

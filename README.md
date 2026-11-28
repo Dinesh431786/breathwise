@@ -4,6 +4,8 @@
 
 BreatheWise is a **GenAI agent built on Google Gemini** that helps families and communities get through severe winter smog in Indian cities. It reads live air quality and the 48-hour forecast for your city, finds the **cleanest hours of the day**, and builds a **personalised low-exposure routine, indoor air hacks and sustainable swaps** — explaining the **direct impact of every choice** on your family's lungs *and* on the city's air.
 
+**🔗 Live app: https://breathewise-virid.vercel.app**
+
 **PromptWars Virtual · Challenge 6 — Urban Air Quality Assistant** · `#BuildwithAI` `#PromptWarsVirtual` `#Challenge6`
 
 ---
@@ -128,7 +130,7 @@ npm run dev               # http://localhost:3000
 | `GEMINI_THINKING_LEVEL` | `LOW` | `LOW`, `MEDIUM` or `HIGH`. |
 | `CHAT_RATE_LIMIT_PER_MINUTE` | `15` | Per-IP limit on `/api/chat`. |
 
-Deploy: the Express app is exported from `src/index.ts`, so it runs on Vercel (zero-config Express) or any Node host (`npm run build && npm start`).
+Deploy: `src/index.ts` exports the Express server, so it runs on Vercel (zero-config Express, `vercel.json` adds security headers for CDN assets) or any Node host (`npm run build && npm start`). Set `GEMINI_API_KEY` as a secret environment variable.
 
 ## Project structure
 
