@@ -133,7 +133,9 @@ function summariseForHistory(result) {
 // ---------------------------------------------------------------- Progress
 
 function startProgress() {
+  $("#progress-title").textContent = "BreatheWise agent at work";
   $("#steps").replaceChildren();
+  $("#model-used").textContent = "";
   $("#progress-status").textContent = "Gemini is deciding which data it needs…";
   $("#progress").hidden = false;
 }
@@ -152,15 +154,32 @@ function showProgressEvent(event) {
   }
   if (event.type === "step") {
     const { step } = event;
-    $("#steps").append(
-      el("li", { className: step.ok ? "" : "step-failed" }, `${step.ok ? "✓" : "✗"} ${step.label} `, el("span", { className: "step-time" }, `· ${step.ms} ms`)),
-    );
+    $("#steps").append(stepItem(step));
     status.textContent = step.tool === "show_plan" ? "Plan ready!" : "Thinking about the next step…";
   }
 }
 
-function stopProgress() {
-  $("#progress").hidden = true;
+function stepItem(step) {
+  return el(
+    "li",
+    { className: step.ok ? "" : "step-failed" },
+    `${step.ok ? "✓" : "✗"} ${step.label}${step.ok ? "" : " (failed — the agent adapted)"} `,
+    el("span", { className: "step-time" }, `· ${step.ms} ms`),
+  );
+}
+
+/** Keeps the agent's activity on screen as a transparent "how it worked" record. */
+function finishProgress(result, startedAt) {
+  const seconds = ((performance.now() - startedAt) / 1000).toFixed(1);
+  $("#progress-title").textContent = "How the agent worked this out";
+  $("#progress-status").textContent = `✓ Done in ${seconds} s with ${modelName(result.model)} — every number below comes from these tool calls.`;
+  $("#steps").replaceChildren(...result.steps.map(stepItem));
+  const referenceDate = result.air?.observedAt?.slice(0, 10);
+  const windowsText = (result.windows ?? [])
+    .filter((w) => w.best?.length)
+    .map((w) => `${w.activity}: ${formatWindow(w.best[0], referenceDate)}`)
+    .join(" · ");
+  $("#model-used").textContent = windowsText ? `Cleanest windows found → ${windowsText}` : "";
 }
 
 // ---------------------------------------------------------------- Rendering
@@ -346,32 +365,12 @@ function renderPlan(plan) {
   card.replaceChildren(head, routine, tips, swaps, community);
 }
 
-function renderSteps(result) {
-  const list = $("#how-steps");
-  list.replaceChildren(
-    ...result.steps.map((step) =>
-      el(
-        "li",
-        { className: step.ok ? "" : "step-failed" },
-        `${step.label}${step.ok ? "" : " (failed — the agent adapted)"} `,
-        el("span", { className: "step-time" }, `· ${step.ms} ms`),
-      ),
-    ),
-  );
-  const windowsText = (result.windows ?? [])
-    .filter((w) => w.best?.length)
-    .map((w) => `${w.activity}: ${formatWindow(w.best[0], result.air?.observedAt?.slice(0, 10))}`)
-    .join(" · ");
-  $("#model-used").textContent = `Reasoning model: ${modelName(result.model)}${windowsText ? ` · Cleanest windows → ${windowsText}` : ""}`;
-}
-
 function renderResult(result) {
   if (result.air) {
     renderAir(result.air);
     renderForecast(result.air, result.windows);
   }
   if (result.plan) renderPlan(result.plan);
-  if (result.steps?.length) renderSteps(result);
   $("#results").hidden = false;
 }
 
@@ -442,19 +441,21 @@ async function handlePlanSubmit(event) {
 
   setBusy(true);
   startProgress();
+  const startedAt = performance.now();
   try {
     const result = await callAgent(showProgressEvent);
     state.messages.push({ role: "assistant", text: summariseForHistory(result) });
+    finishProgress(result, startedAt);
     renderResult(result);
     $("#chat").hidden = false;
     $("#results-title").focus({ preventScroll: true });
-    $("#air-card").scrollIntoView({ behavior: "smooth", block: "start" });
+    $("#progress").scrollIntoView({ behavior: "smooth", block: "start" });
   } catch (error) {
     state.messages = [];
+    $("#progress").hidden = true;
     errorBox.textContent = error.message;
     errorBox.hidden = false;
   } finally {
-    stopProgress();
     setBusy(false);
   }
 }

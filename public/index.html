@@ -10,8 +10,8 @@
     />
     <meta name="theme-color" content="#0f766e" />
     <link rel="icon" href="favicon.svg" type="image/svg+xml" />
-    <link rel="stylesheet" href="styles.css?v=1.1.0" />
-    <script type="module" src="app.js?v=1.1.0"></script>
+    <link rel="stylesheet" href="styles.css?v=1.2.0" />
+    <script type="module" src="app.js?v=1.2.0"></script>
   </head>
   <body>
     <a class="skip-link" href="#main">Skip to main content</a>
@@ -118,6 +118,7 @@
         <h2 id="progress-title">BreatheWise agent at work</h2>
         <p id="progress-status" class="progress-status" role="status" aria-live="polite"></p>
         <ol id="steps" class="steps"></ol>
+        <p id="model-used" class="hint"></p>
       </section>
 
       <section id="results" class="results" aria-labelledby="results-title" hidden>
@@ -148,12 +149,6 @@
         </article>
 
         <article id="plan-card" class="card plan-card" aria-labelledby="plan-title" hidden></article>
-
-        <article class="card how-card" aria-labelledby="how-title">
-          <h3 id="how-title">How the agent worked this out</h3>
-          <ol id="how-steps" class="how-steps"></ol>
-          <p id="model-used" class="hint"></p>
-        </article>
       </section>
 
       <section id="chat" class="card chat" aria-labelledby="chat-title" hidden>
