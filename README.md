@@ -1,0 +1,159 @@
+# 🌬️ BreatheWise — clean-air planner for smog season
+
+> **Not just how bad the air is — what your family should do about it, hour by hour.**
+
+BreatheWise is a **GenAI agent built on Google Gemini** that helps families and communities get through severe winter smog in Indian cities. It reads live air quality and the 48-hour forecast for your city, finds the **cleanest hours of the day**, and builds a **personalised low-exposure routine, indoor air hacks and sustainable swaps** — explaining the **direct impact of every choice** on your family's lungs *and* on the city's air.
+
+**PromptWars Virtual · Challenge 6 — Urban Air Quality Assistant** · `#BuildwithAI` `#PromptWarsVirtual` `#Challenge6`
+
+---
+
+## The problem
+
+Every winter, cities across north India sit at AQI 300–500 for weeks. Families get two kinds of help today, and neither tells them what to *do*:
+
+- **AQI apps** show a number ("AQI 412") — not what *this* household should change today.
+- **Generic advice** ("stay indoors") ignores the asthmatic child, the grandparent's walk or the 12 km two-wheeler commute.
+
+People don't know that PM2.5 swings 3–4× within a single day, that agarbatti or a mosquito coil can rival outdoor smog indoors, or which choices actually cut what they breathe — and what they emit.
+
+## The solution
+
+1. Tell BreatheWise your city and household (children, elderly, asthma, pregnancy, commute, cooking fuel, purifier, language).
+2. A Gemini **agent** decides which tools to call, fetches live data, finds clean-air windows and computes impact.
+3. You get a live air card, a 24-hour forecast chart, and a plan with a **routine**, **indoor hacks**, **smart swaps**, and a **WhatsApp message for your housing society**.
+4. Ask follow-ups: *"Can my son play cricket tomorrow evening?"* — the agent re-checks the forecast and answers.
+
+## What makes it different (USPs)
+
+| | |
+|---|---|
+| ⏰ **Clean-air windows** | Reads the hourly forecast to say *exactly when* to go out, exercise or open the windows — e.g. "3–4 PM cuts what you inhale by 68% vs. now". |
+| 🚬 **Impact you can feel** | Converts air into cigarette-equivalents (Berkeley Earth: 22 µg/m³ for a day ≈ 1 cigarette) and inhaled-dose reductions; every swap shows **both sides** — *your lungs* and *city air* (kg CO₂). |
+| 🤖 **Grounded, transparent agent** | Every number comes from a tool (live data or a cited reference table). Gemini plans and explains; it never invents figures. The UI shows "how the agent worked this out". |
+| 🏘️ **Built for Indian families & communities** | India's **CPCB AQI scale**, replies in **9 Indian languages**, and a one-tap community message for RWA / society WhatsApp groups. |
+
+## Challenge alignment
+
+| Problem statement asks for… | BreatheWise feature |
+|---|---|
+| GenAI-powered assistant | Gemini 4 Hydrogen agent with function calling (5 tools, multi-step, parallel calls) |
+| Families **and communities** | Household profile + shareable society/RWA message |
+| Severe winter smog & urban pollution | Live PM2.5 / PM10 / NO₂ + 48-hour forecast for any Indian city |
+| Low-emission daily routines | Time-ordered routine built around the cleanest forecast windows |
+| Indoor air quality hacks | Tips matched to the home (fuel, purifier, vulnerable members) with impact |
+| Sustainable alternatives | Commute, cooking and heating swaps with CO₂ saved |
+| Tailored to location and lifestyle | City coordinates + profile drive every tool call; 9 reply languages |
+| Clearly explaining direct impact | Exposure % change, µg inhaled, cigarettes-equivalent, kg CO₂/day and /month |
+
+## How the agent works
+
+```mermaid
+flowchart LR
+    U[User + household profile] --> A{Gemini agent<br/>gemini-4-hydrogen}
+    A -- find_location --> G[(Open-Meteo<br/>Geocoding)]
+    A -- get_air_quality --> Q[(Open-Meteo Air Quality<br/>CAMS forecast)]
+    A -- find_clean_windows --> W[Clean-window search<br/>+ dose maths]
+    A -- estimate_impact --> I[Cited impact tables<br/>commute · home actions]
+    A -- show_plan --> P[Structured plan<br/>validated with Zod]
+    P --> UI[Accessible web UI]
+```
+
+| Tool | What it does |
+|---|---|
+| `find_location` | Resolves a city/town to coordinates (prefers Indian matches). |
+| `get_air_quality` | Live PM2.5, PM10, NO₂, India AQI (CPCB), cigarette-equivalent, 24 h cleanest/dirtiest hour, trend. |
+| `find_clean_windows` | Finds the cleanest non-overlapping windows for an activity and compares the inhaled dose with "right now". |
+| `estimate_impact` | Commute swaps (CO₂ saved, change in PM2.5 inhaled, extra minutes) and home actions — always computed against **live** PM2.5, never a model-supplied value. |
+| `show_plan` | Final structured plan (routine, indoor tips, swaps, community message), schema-validated before display. |
+
+The agent loop (`src/agent/agent.ts`) sends tool results back to Gemini until it answers or shows a plan, with a step limit. Independent tool calls run **in parallel**. If the primary model is overloaded or slow (429/503/timeout), it **fails over to `gemini-3.5-flash-lite`** and a short circuit-breaker keeps later requests fast.
+
+## Impact methodology & sources
+
+Numbers are rounded, indicative estimates — and the app says so.
+
+- **India AQI** — CPCB National AQI breakpoints for PM2.5/PM10, applied to hourly values (indicative "now" reading).
+- **Air data** — [Open-Meteo Air Quality API](https://open-meteo.com/en/docs/air-quality-api) (Copernicus CAMS global forecast).
+- **Inhaled dose** — concentration × breathing rate × time; breathing rates from the US EPA *Exposure Factors Handbook* (2011, ch. 6).
+- **Cigarette equivalence** — Berkeley Earth rule of thumb (22 µg/m³ PM2.5 for 24 h ≈ 1 cigarette).
+- **Commute exposure & CO₂** — relative in-vehicle PM2.5 from Delhi on-road studies (e.g. Goel et al., 2015) and indicative Indian passenger-km emission factors.
+- **Home actions** — each entry in `src/services/impact.ts` cites its source (e.g. mosquito coils: Liu et al., 2003, *EHP*; plants myth: Cummings & Waring, 2020).
+
+## Engineering quality
+
+**Security**
+- Gemini API key stays server-side (`.env`, never committed; `.env.example` provided).
+- Helmet with a strict Content-Security-Policy (`script-src 'self'`, no inline scripts), `frame-ancestors 'none'`, no `x-powered-by`.
+- All input validated with **Zod** (request body, household profile, every tool argument, the final plan); 32 KB body limit.
+- Per-IP rate limiting on `/api/chat`; error responses never leak internals.
+- Prompt-injection guard: profile and tool data are passed as data blocks and the system prompt tells the model to treat them as data.
+- Front end renders all model output with `textContent` (no `innerHTML`) to prevent XSS.
+
+**Efficiency**
+- TTL caches with in-flight de-duplication (air data 15 min, geocoding 24 h); nearby coordinates share one upstream call.
+- Parallel tool execution; compact tool summaries keep prompts small; LOW thinking level for fast turns.
+- Per-turn timeouts, model fallback and a circuit breaker; no front-end framework or build step (~25 KB of JS/CSS).
+
+**Accessibility** (WCAG 2.2 AA-minded)
+- Semantic landmarks, skip link, labelled form controls, fieldset/legend, visible focus styles, 44 px targets.
+- AQI conveyed by text as well as colour; the forecast chart has a text summary and a full data table.
+- `aria-live` progress and chat updates, `prefers-reduced-motion` and dark-mode support, responsive down to 320 px.
+
+**Testing** — 85 Vitest tests (unit, agent loop with a scripted model double, HTTP API with Supertest), ~97% statement coverage, CI on every push.
+
+```bash
+npm test              # run all tests
+npm run test:coverage # with coverage report
+npm run typecheck     # strict TypeScript
+```
+
+## Run locally
+
+Requires Node.js ≥ 20.12.
+
+```bash
+git clone https://github.com/Dinesh431786/breathewise.git
+cd breathewise
+npm install
+cp .env.example .env      # then add your GEMINI_API_KEY from https://aistudio.google.com/apikey
+npm run dev               # http://localhost:3000
+```
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `GEMINI_API_KEY` | — | Required. Gemini API key. |
+| `GEMINI_MODEL` | `gemini-4-hydrogen` | Primary agent model. |
+| `GEMINI_FALLBACK_MODEL` | `gemini-3.5-flash-lite` | Used when the primary is overloaded or slow. |
+| `GEMINI_THINKING_LEVEL` | `LOW` | `LOW`, `MEDIUM` or `HIGH`. |
+| `CHAT_RATE_LIMIT_PER_MINUTE` | `15` | Per-IP limit on `/api/chat`. |
+
+Deploy: the Express app is exported from `src/index.ts`, so it runs on Vercel (zero-config Express) or any Node host (`npm run build && npm start`).
+
+## Project structure
+
+```
+src/
+  index.ts            entry: wires config, Gemini client and agent
+  createApp.ts        Express app: security headers, validation, rate limit, errors
+  config.ts           environment configuration
+  agent/              agent loop, Gemini client, system prompt, tools, plan schema
+  services/           geocoding, air quality, India AQI, clean windows, exposure, impact tables
+  lib/                TTL cache, HTTP helper
+public/               accessible front end (HTML, CSS, vanilla JS module)
+tests/                Vitest unit + integration tests
+```
+
+## Use of Generative AI
+
+- **In the product:** Google **Gemini API** via the official `@google/genai` SDK — `gemini-4-hydrogen` (primary) and `gemini-3.5-flash-lite` (fallback) power the tool-calling agent that plans, calls tools, and writes the personalised plan and answers in the user's language.
+- **To build it:** AI-assisted development with **Google Antigravity** and **Claude Code**.
+
+## Limitations
+
+- Forecasts come from a global model (CAMS) and can differ from local CPCB monitoring stations.
+- Impact figures are indicative averages, not personal medical measurements. BreatheWise is not medical advice — in an emergency call **112**.
+
+## License
+
+[MIT](LICENSE)

@@ -1,0 +1,114 @@
+import { indiaAqi, type AqiCategory } from "./aqi.js";
+import type { HourlyReading } from "./airQuality.js";
+import { inhaledDoseMicrograms, percentReduction, type Intensity } from "./exposure.js";
+
+export interface CleanWindowOptions {
+  /** Length of the activity in whole hours (1–6). */
+  durationHours: number;
+  /** Earliest local hour the activity may start (0–23). */
+  earliestHour: number;
+  /** Latest local hour the activity may end (1–24). */
+  latestHour: number;
+  /** Number of non-overlapping best windows to return. */
+  count: number;
+  intensity: Intensity;
+}
+
+export interface TimeWindow {
+  /** Local start time, "YYYY-MM-DDTHH:00". */
+  start: string;
+  /** Local end time (exclusive). */
+  end: string;
+  avgPm25: number;
+  indiaAqi: number;
+  category: AqiCategory;
+}
+
+export interface CleanWindowResult {
+  best: TimeWindow[];
+  worst: TimeWindow | null;
+  /** How much less PM2.5 is inhaled doing the activity in the best window instead of right now. */
+  doseVsNow: { nowMicrograms: number; bestMicrograms: number; reductionPct: number } | null;
+  ventilationAdvice: string;
+}
+
+const HOUR_MS = 60 * 60 * 1000;
+
+/** Parse a local "YYYY-MM-DDTHH:mm" stamp as if it were UTC so arithmetic never shifts with server time zones. */
+function toEpoch(localTime: string): number {
+  return Date.parse(`${localTime.slice(0, 16)}:00Z`);
+}
+
+function fromEpoch(epoch: number): string {
+  return new Date(epoch).toISOString().slice(0, 16);
+}
+
+function hourOf(localTime: string): number {
+  return Number.parseInt(localTime.slice(11, 13), 10);
+}
+
+function makeWindow(readings: HourlyReading[]): TimeWindow {
+  const values = readings.map((r) => r.pm25 ?? 0);
+  const avg = values.reduce((sum, v) => sum + v, 0) / values.length;
+  const aqi = indiaAqi(avg);
+  const first = readings[0]!;
+  const last = readings[readings.length - 1]!;
+  return {
+    start: first.time.slice(0, 16),
+    end: fromEpoch(toEpoch(last.time) + HOUR_MS),
+    avgPm25: Math.round(avg),
+    indiaAqi: aqi.value,
+    category: aqi.category,
+  };
+}
+
+function ventilationAdviceFor(bestPm25: number | undefined): string {
+  if (bestPm25 === undefined) return "No forecast available — keep windows closed during visible haze.";
+  if (bestPm25 <= 60) return "Air out the home for 15–20 minutes during the cleanest window.";
+  if (bestPm25 <= 120) return "Only a brief 5–10 minute cross-ventilation during the cleanest window; keep windows shut otherwise.";
+  return "Keep windows closed all day; use kitchen/bathroom exhaust fans for fresh air instead.";
+}
+
+/**
+ * Finds the cleanest contiguous time windows in the hourly forecast — the core
+ * "when should we go out / exercise / open windows" answer.
+ */
+export function findCleanWindows(
+  hourly: HourlyReading[],
+  currentPm25: number,
+  options: CleanWindowOptions,
+): CleanWindowResult {
+  const { durationHours, earliestHour, latestHour, count, intensity } = options;
+  const candidates: TimeWindow[] = [];
+
+  for (let i = 0; i + durationHours <= hourly.length; i++) {
+    const slice = hourly.slice(i, i + durationHours);
+    if (slice.some((r) => r.pm25 == null)) continue;
+    const contiguous = slice.every((r, j) => j === 0 || toEpoch(r.time) - toEpoch(slice[j - 1]!.time) === HOUR_MS);
+    if (!contiguous) continue;
+    const startHour = hourOf(slice[0]!.time);
+    const endHour = startHour + durationHours;
+    if (startHour < earliestHour || endHour > latestHour) continue;
+    candidates.push(makeWindow(slice));
+  }
+
+  const ascending = [...candidates].sort((a, b) => a.avgPm25 - b.avgPm25 || a.start.localeCompare(b.start));
+  const best: TimeWindow[] = [];
+  for (const window of ascending) {
+    if (best.length >= count) break;
+    const overlaps = best.some((b) => window.start < b.end && b.start < window.end);
+    if (!overlaps) best.push(window);
+  }
+  const worst = ascending.at(-1) ?? null;
+
+  const top = best[0];
+  const doseVsNow = top
+    ? (() => {
+        const nowMicrograms = inhaledDoseMicrograms(currentPm25, durationHours, intensity);
+        const bestMicrograms = inhaledDoseMicrograms(top.avgPm25, durationHours, intensity);
+        return { nowMicrograms, bestMicrograms, reductionPct: percentReduction(nowMicrograms, bestMicrograms) };
+      })()
+    : null;
+
+  return { best, worst, doseVsNow, ventilationAdvice: ventilationAdviceFor(top?.avgPm25) };
+}
