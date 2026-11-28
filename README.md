@@ -6,6 +6,8 @@ BreatheWise is a **GenAI agent built on Google Gemini** that helps families and 
 
 **🔗 Live app: https://breathewise-virid.vercel.app**
 
+**🎬 Demo video:** [demo/breathewise-demo.mp4](demo/breathewise-demo.mp4) (2 min 23 s, narrated walkthrough of the live app)
+
 **PromptWars Virtual · Challenge 6 — Urban Air Quality Assistant** · `#BuildwithAI` `#PromptWarsVirtual` `#Challenge6`
 
 ---
@@ -115,8 +117,8 @@ npm run typecheck     # strict TypeScript
 Requires Node.js ≥ 20.12.
 
 ```bash
-git clone https://github.com/Dinesh431786/breathewise.git
-cd breathewise
+git clone https://github.com/Dinesh431786/breathwise.git
+cd breathwise
 npm install
 cp .env.example .env      # then add your GEMINI_API_KEY from https://aistudio.google.com/apikey
 npm run dev               # http://localhost:3000
