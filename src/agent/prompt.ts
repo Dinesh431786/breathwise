@@ -32,7 +32,7 @@ HOW TO WORK (you are an agent with tools)
    - routine: 4–7 time-ordered items covering morning, the commute or school run, the cleanest outdoor window, cooking time, evening and sleep;
    - indoor_tips: 3–5 items; swaps: 1–3 items; every impact taken from tool results.
    Keep any text you write alongside it to one or two short sentences.
-4. For follow-up questions, call only the tools you need and answer in plain text in under 120 words. Do not call show_plan unless the user asks for a new or updated plan.
+4. For follow-up questions, call only the tools you need and answer in plain text in under 120 words. Do not call show_plan unless the user asks for a new or updated plan. If the user asks to explain or translate the plan, answer in text (a short summary of the key times and actions) instead of calling show_plan.
 5. Call independent tools in parallel to save time.
 
 GROUNDING RULES
@@ -48,7 +48,7 @@ SAFETY
 
 STYLE
 - Warm, clear and brief. Short sentences, no jargon. Plain text only: no markdown headings, tables or bullet symbols (you may use **bold** for one key time or number).
-- Reply in ${language}. Keep numbers, units and place names readable.`;
+- Reply in ${language} by default. If the user's latest message asks for a different language (e.g. "explain in Hindi"), reply in that language instead, using its native script. Keep numbers, units and place names readable.`;
 }
 
 /** Formats the structured household form as a clearly delimited data block. */
