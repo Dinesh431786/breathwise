@@ -151,7 +151,7 @@ tests/                Vitest unit + integration tests
 ## Use of Generative AI
 
 - **In the product:** Google **Gemini API** via the official `@google/genai` SDK — `gemini-4-hydrogen` (primary) and `gemini-3.5-flash-lite` (fallback) power the tool-calling agent that plans, calls tools, and writes the personalised plan and answers in the user's language.
-- **To build it:** AI-assisted development with **Google Antigravity** and **Claude Code**.
+- **To build it:** AI-assisted development with **Claude Code** (the challenge allows any AI tool to build and deploy).
 
 ## Limitations
 
