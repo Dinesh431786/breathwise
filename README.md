@@ -14,6 +14,12 @@ BreatheWise is a **GenAI agent built on Google Gemini** that helps families and 
 
 ---
 
+## Chosen vertical
+
+**Challenge 6 — Urban Air Quality Assistant.**
+
+**Persona:** a family in an Indian city during winter smog — parents planning the day for school-age children, older relatives, or someone with asthma/COPD, a heart condition or a pregnancy — and, through them, their **housing society / RWA** as the community. The assistant's job: tell this household *what to do and when* today, and *how much each choice helps*.
+
 ## The problem
 
 Every winter, cities across north India sit at AQI 300–500 for weeks. Families get two kinds of help today, and neither tells them what to *do*:
@@ -23,12 +29,24 @@ Every winter, cities across north India sit at AQI 300–500 for weeks. Families
 
 People don't know that PM2.5 swings 3–4× within a single day, that agarbatti or a mosquito coil can rival outdoor smog indoors, or which choices actually cut what they breathe — and what they emit.
 
-## The solution
+## How the solution works
 
-1. Tell BreatheWise your city and household (children, elderly, asthma, pregnancy, commute, cooking fuel, purifier, language).
-2. A Gemini **agent** decides which tools to call, fetches live data, finds clean-air windows and computes impact.
-3. You get a live air card, a 24-hour forecast chart, and a plan with a **routine**, **indoor hacks**, **smart swaps**, and a **WhatsApp message for your housing society**.
-4. Ask follow-ups: *"Can my son play cricket tomorrow evening?"* — the agent re-checks the forecast and answers.
+1. **Your home** — pick a city (one tap for common cities) and who lives with you; commute, cooking fuel, purifier, language and an activity to time are optional.
+2. **Agent plans** — a Gemini agent decides which tools to call, fetches live air data and the 48-hour forecast, finds clean-air windows and computes impact. Each tool call is ticked off live on screen.
+3. **Your day** — a one-screen dashboard: the **best time to step out** first, live India AQI, a 48-hour ribbon, then tabs for the **routine** (with calendar export), **smog dose**, **home fixes & swaps**, **sharing** with your society, and **how it worked**.
+4. **Ask** — a chat sidebar answers follow-ups (*"Can my son play cricket tomorrow evening?"*); timing answers come with a mini chart of the best window, in the family's language.
+
+## Approach and logic
+
+- **Agentic, not scripted.** Gemini receives the household profile and chooses tools and their order (find location → air quality → clean windows for each relevant activity → impact → structured plan), running independent calls in parallel. Follow-ups trigger only the tools they need.
+- **Decisions depend on user context.** Who lives in the home changes the activities searched (children's play, an elderly walk), the strictness of advice and the risk level; the commute mode drives the swap compared; cooking fuel and purifier ownership drive the home fixes; language drives replies.
+- **Deterministic logic for every number** (`src/services/`):
+  - *Clean windows* — lowest average PM2.5 over contiguous hours inside the allowed day-time range; a window up to 10% dirtier is preferred if it comes sooner; a "today" search looks ahead to tomorrow when tomorrow is more than 20% cleaner.
+  - *India AQI* — CPCB breakpoints for PM2.5/PM10, highest sub-index wins.
+  - *Exposure* — dose = concentration × breathing rate × time; commute exposure uses in-vehicle factors per mode.
+  - *Daily smog dose* — 24 hours for one adult, usual day vs. following the plan, converted to cigarette-equivalents.
+- **Grounding.** The model plans and explains; tools produce the numbers. The system prompt forbids invented figures, and the final plan is schema-validated before it is shown.
+- **Resilience.** Plans use Gemini 4 Hydrogen, quick follow-ups use Flash-Lite, each falls back to the other on overload, with a circuit breaker and per-turn timeouts.
 
 ## What makes it different (6 USPs)
 
@@ -174,10 +192,15 @@ tests/                Vitest unit + integration tests
 - **In the product:** Google **Gemini API** via the official `@google/genai` SDK — `gemini-4-hydrogen` (primary) and `gemini-3.5-flash-lite` (fallback) power the tool-calling agent that plans, calls tools, and writes the personalised plan and answers in the user's language.
 - **To build it:** AI-assisted development with **Claude Code** (the challenge allows any AI tool to build and deploy).
 
-## Limitations
+## Assumptions
 
-- Forecasts come from a global model (CAMS) and can differ from local CPCB monitoring stations.
-- Impact figures are indicative averages, not personal medical measurements. BreatheWise is not medical advice — in an emergency call **112**.
+- **Air data:** the Copernicus CAMS forecast (via Open-Meteo) represents the city; it can differ from the nearest CPCB monitoring station.
+- **India AQI:** CPCB breakpoints are defined on 24-hour averages; applying them to hourly values gives an *indicative* "right now" reading, as most consumer AQI apps do.
+- **Day-time planning:** activities are planned between 6 AM and 9 PM local time unless the user asks otherwise.
+- **Daily smog dose:** one adult; 8 hours of sleep; indoor PM2.5 is 90% of outdoor with windows open vs. 50% when kept shut through peak hours; a bedroom HEPA purifier removes about 65%; breathing rates from the US EPA *Exposure Factors Handbook*.
+- **Cigarette equivalence:** Berkeley Earth's rule of thumb — 22 µg/m³ of PM2.5 for a day ≈ one cigarette.
+- **Commute:** indicative passenger-km CO₂ factors and relative in-vehicle PM2.5 for Indian cities; 22 working days a month.
+- **Not medical advice:** figures are population-level estimates, not personal measurements. In an emergency call **112**.
 
 ## License
 
