@@ -4,16 +4,18 @@ import type { FetchLike } from "../lib/http.js";
 import { getAirQuality, type AirSnapshot } from "../services/airQuality.js";
 import { indiaAqi } from "../services/aqi.js";
 import { findCleanWindows, type CleanWindowResult } from "../services/cleanWindows.js";
-import { cigarettesPerDay } from "../services/exposure.js";
+import { cigarettesPerDay, type Intensity } from "../services/exposure.js";
 import { geocode, type Place } from "../services/geocode.js";
-import { COMMUTE_MODES, HOME_ACTIONS, compareCommute, describeActions } from "../services/impact.js";
+import { COMMUTE_MODES, HOME_ACTIONS, compareCommute, describeActions, type CommuteMode } from "../services/impact.js";
 import { planJsonSchema, planSchema, type Plan } from "./plan.js";
 
 /** State collected while the agent works, returned to the UI alongside the reply. */
 export interface ToolContext {
   place?: Place;
   air?: AirSnapshot;
-  windows: Array<CleanWindowResult & { activity: string }>;
+  windows: Array<CleanWindowResult & { activity: string; durationHours: number; intensity: Intensity }>;
+  /** The commute swap the agent evaluated, reused for the daily dose budget. */
+  commuteSwap?: { from: CommuteMode; to: CommuteMode; oneWayKm: number };
   plan?: Plan;
 }
 
@@ -215,7 +217,7 @@ export function createToolHandlers(deps: ToolDeps): Record<ToolName, Handler> {
         count: 2,
         intensity: args.intensity,
       });
-      ctx.windows.push({ activity: args.activity, ...result });
+      ctx.windows.push({ activity: args.activity, durationHours: args.duration_hours, intensity: args.intensity, ...result });
       return { activity: args.activity, current_pm25: air.current.pm25, ...result };
     },
 
@@ -224,6 +226,9 @@ export function createToolHandlers(deps: ToolDeps): Record<ToolName, Handler> {
       // Impact is always computed against live data, never a model-supplied PM2.5 value.
       const air = await getAirQuality(args.latitude, args.longitude, deps.timeoutMs, deps.fetchImpl);
       ctx.air ??= air;
+      if (args.commute) {
+        ctx.commuteSwap = { from: args.commute.from_mode, to: args.commute.to_mode, oneWayKm: args.commute.one_way_km };
+      }
       return {
         ambient_pm25: air.current.pm25,
         actions: describeActions(args.actions),

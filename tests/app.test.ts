@@ -10,6 +10,7 @@ const okResult: AgentResult = {
   plan: validPlan as AgentResult["plan"],
   air: null,
   windows: [],
+  dayExposure: null,
   steps: [{ tool: "find_location", label: "Located “Delhi”", ok: true, ms: 5 }],
   model: "test-model",
 };
@@ -39,6 +40,9 @@ describe("HTTP API", () => {
     expect(res.text).toContain("Skip to main content");
     expect(res.headers["content-security-policy"]).toContain("script-src 'self'");
     expect(res.headers["x-content-type-options"]).toBe("nosniff");
+    expect(res.headers["x-frame-options"]).toBe("DENY");
+    expect(res.headers["referrer-policy"]).toBe("strict-origin-when-cross-origin");
+    expect(res.headers["permissions-policy"]).toContain("camera=()");
     expect(res.headers["x-powered-by"]).toBeUndefined();
   });
 

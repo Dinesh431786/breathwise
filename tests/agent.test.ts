@@ -153,6 +153,29 @@ describe("AirQualityAgent", () => {
     ]);
   });
 
+  it("includes a daily smog-dose budget with every plan", async () => {
+    const model = new ScriptedModel({
+      primary: [
+        toolTurn(
+          call("get_air_quality", { latitude: LAT, longitude: LON }),
+          call("estimate_impact", { latitude: LAT, longitude: LON, actions: [], commute: { from_mode: "bus", to_mode: "metro", one_way_km: 8 } }),
+        ),
+        toolTurn(call("show_plan", validPlan)),
+      ],
+    });
+    const result = await makeAgent(model).run(planInput);
+    expect(result.dayExposure?.breakdown[0]?.label).toBe("Commute (Bus → Metro)");
+    expect(result.dayExposure!.plan.micrograms).toBeLessThan(result.dayExposure!.usual.micrograms);
+  });
+
+  it("stops making model calls once the client has gone away", async () => {
+    const model = new ScriptedModel({ primary: [answer("never used")] });
+    const controller = new AbortController();
+    controller.abort();
+    await expect(makeAgent(model).run(planInput, { signal: controller.signal })).rejects.toThrow(/cancelled/);
+    expect(model.requests).toHaveLength(0);
+  });
+
   it("uses a shorter per-turn timeout for the primary model", async () => {
     const model = new ScriptedModel({ primary: [answer("hi")] });
     await makeAgent(model, { primaryTurnTimeoutMs: 1234, fallbackTurnTimeoutMs: 9999 }).run(planInput);

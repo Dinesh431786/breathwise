@@ -266,7 +266,98 @@ function renderForecast(air, windows) {
   });
 }
 
-function renderPlan(plan) {
+/** USP: the plan's total effect on what one adult breathes in today (usual day vs. plan). */
+function renderDoseBudget(dose) {
+  if (!dose) return null;
+  const max = Math.max(dose.usual.micrograms, dose.plan.micrograms, 1);
+  const fmt = (n) => n.toLocaleString("en-IN");
+  const row = (label, value, cigs, className) => {
+    const bar = el("div", { className: `dose-bar ${className}` });
+    bar.style.width = `${Math.max(4, Math.round((value / max) * 100))}%`;
+    return el(
+      "div",
+      { className: "dose-row" },
+      el("span", { className: "dose-label" }, label),
+      el("div", { className: "dose-track", "aria-hidden": "true" }, bar),
+      el("span", { className: "dose-value" }, `${fmt(value)} µg · ≈ ${cigs} cigarettes`),
+    );
+  };
+  return el(
+    "section",
+    { className: "plan-section dose", "aria-labelledby": "dose-title" },
+    el("h4", { id: "dose-title" }, `🫁 Today's smog dose — this plan cuts it by ${dose.reductionPct}%`),
+    el("p", { className: "why" }, "PM2.5 that one adult in your home would breathe in over the next 24 hours."),
+    row("Usual day", dose.usual.micrograms, dose.usual.cigarettes, "dose-usual"),
+    row("With this plan", dose.plan.micrograms, dose.plan.cigarettes, "dose-plan"),
+    el(
+      "details",
+      {},
+      el("summary", {}, "See the breakdown and assumptions"),
+      el(
+        "div",
+        { className: "table-scroll" },
+        el(
+          "table",
+          {},
+          el("caption", { className: "visually-hidden" }, "Smog dose by part of the day"),
+          el("thead", {}, el("tr", {}, el("th", { scope: "col" }, "Part of the day"), el("th", { scope: "col" }, "Usual (µg)"), el("th", { scope: "col" }, "With plan (µg)"))),
+          el("tbody", {}, dose.breakdown.map((line) => el("tr", {}, el("td", {}, line.label), el("td", {}, fmt(line.usual)), el("td", {}, fmt(line.plan))))),
+        ),
+      ),
+      el("p", { className: "hint" }, dose.note),
+    ),
+  );
+}
+
+/** "2026-11-29T15:00" → "20261129T150000" (floating local time, as shown in the app). */
+const toIcsTime = (local) => `${local.slice(0, 16).replace(/[-:]/g, "")}00`;
+const escapeIcs = (text) => String(text).replace(/\\/g, "\\\\").replace(/;/g, "\\;").replace(/,/g, "\\,").replace(/\n/g, "\\n");
+
+/** USP: one tap puts the cleanest-air windows into the family calendar (.ics works with Google, Apple and Outlook). */
+function buildCalendar(windows, place) {
+  const stamp = `${new Date().toISOString().replace(/[-:]/g, "").slice(0, 15)}Z`;
+  const events = windows
+    .filter((w) => w.best?.length)
+    .map((w, i) => {
+      const best = w.best[0];
+      return [
+        "BEGIN:VEVENT",
+        `UID:breathewise-${toIcsTime(best.start)}-${i}@breathewise`,
+        `DTSTAMP:${stamp}`,
+        `DTSTART:${toIcsTime(best.start)}`,
+        `DTEND:${toIcsTime(best.end)}`,
+        `SUMMARY:${escapeIcs(`${["Good", "Satisfactory", "Moderate"].includes(best.category) ? "Clean-air window" : "Least-polluted hours"}: ${w.activity}`)}`,
+        `DESCRIPTION:${escapeIcs(`Cleanest forecast hours${place ? ` in ${place}` : ""}: average PM2.5 ${best.avgPm25} µg/m³ (India AQI ${best.indiaAqi}, ${best.category}). Planned with BreatheWise.`)}`,
+        "BEGIN:VALARM",
+        "TRIGGER:-PT15M",
+        "ACTION:DISPLAY",
+        `DESCRIPTION:${escapeIcs(`Clean air soon: ${w.activity}`)}`,
+        "END:VALARM",
+        "END:VEVENT",
+      ].join("\r\n");
+    });
+  if (events.length === 0) return null;
+  return ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//BreatheWise//Clean-air windows//EN", "CALSCALE:GREGORIAN", ...events, "END:VCALENDAR", ""].join("\r\n");
+}
+
+function calendarButton(windows, place) {
+  const ics = buildCalendar(windows ?? [], place);
+  if (!ics) return null;
+  const button = el("button", { type: "button", className: "btn btn-secondary calendar-btn" }, "📅 Add clean-air windows to my calendar");
+  button.addEventListener("click", () => {
+    const url = URL.createObjectURL(new Blob([ics], { type: "text/calendar;charset=utf-8" }));
+    const link = el("a", { href: url });
+    link.download = "breathewise-clean-air-windows.ics";
+    document.body.append(link);
+    link.click();
+    link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    button.textContent = "📅 Calendar file downloaded ✓";
+  });
+  return button;
+}
+
+function renderPlan(plan, result = {}) {
   const card = $("#plan-card");
   if (!plan) return;
   card.hidden = false;
@@ -289,6 +380,7 @@ function renderPlan(plan) {
         el("li", {}, el("span", { className: "time" }, item.time), el("div", {}, el("p", { className: "action" }, ...richText(item.action)), el("p", { className: "why" }, ...richText(item.why)))),
       ),
     ),
+    calendarButton(result.windows, result.air?.place),
   );
 
   const tips = plan.indoor_tips.length
@@ -362,7 +454,7 @@ function renderPlan(plan) {
     ),
   );
 
-  card.replaceChildren(head, routine, tips, swaps, community);
+  card.replaceChildren(...[head, renderDoseBudget(result.dayExposure), routine, tips, swaps, community].filter(Boolean));
 }
 
 function renderResult(result) {
@@ -370,7 +462,7 @@ function renderResult(result) {
     renderAir(result.air);
     renderForecast(result.air, result.windows);
   }
-  if (result.plan) renderPlan(result.plan);
+  if (result.plan) renderPlan(result.plan, result);
   $("#results").hidden = false;
 }
 

@@ -611,6 +611,66 @@ td {
   border: 1px solid var(--border);
 }
 
+/* Daily smog-dose budget */
+.dose {
+  padding: 16px;
+  border-radius: 12px;
+  background: var(--surface-2);
+}
+
+.dose-row {
+  display: grid;
+  grid-template-columns: 8.5rem 1fr auto;
+  align-items: center;
+  gap: 12px;
+  margin-top: 10px;
+}
+
+.dose-label {
+  font-weight: 700;
+}
+
+.dose-track {
+  height: 18px;
+  border-radius: 999px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  overflow: hidden;
+}
+
+.dose-bar {
+  height: 100%;
+  border-radius: 999px;
+}
+
+.dose-usual {
+  background: var(--cat-very-poor);
+}
+
+.dose-plan {
+  background: var(--brand);
+}
+
+.dose-value {
+  font-variant-numeric: tabular-nums;
+  font-size: 0.92rem;
+}
+
+.dose details {
+  margin-top: 10px;
+}
+
+@media (max-width: 560px) {
+  .dose-row {
+    grid-template-columns: 1fr;
+    gap: 4px;
+  }
+}
+
+.calendar-btn {
+  margin-top: 12px;
+}
+
 .community {
   margin-top: 22px;
   padding: 16px;

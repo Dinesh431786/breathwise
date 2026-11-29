@@ -1,7 +1,9 @@
 import type { Content, Part } from "@google/genai";
 import { ZodError } from "zod";
 import { indiaAqi, type AqiCategory, type AqiResult } from "../services/aqi.js";
+import { estimateDayExposure, type DayExposureResult } from "../services/dayExposure.js";
 import { cigarettesPerDay } from "../services/exposure.js";
+import type { CommuteMode } from "../services/impact.js";
 import type { ModelClient } from "./gemini.js";
 import type { Plan } from "./plan.js";
 import { buildSystemInstruction, describeProfile, type HouseholdProfile } from "./prompt.js";
@@ -41,6 +43,8 @@ export interface AgentResult {
   plan: Plan | null;
   air: AirCard | null;
   windows: ToolContext["windows"];
+  /** Daily smog-dose budget (usual day vs. following the plan), computed from tool data only. */
+  dayExposure: DayExposureResult | null;
   steps: AgentStep[];
   model: string;
 }
@@ -69,6 +73,15 @@ export type AgentEvent =
 
 export interface RunHooks {
   onEvent?: (event: AgentEvent) => void;
+  /** Aborted when the client goes away, so no further (billed) model turns are made. */
+  signal?: AbortSignal;
+}
+
+export class AgentAbortedError extends Error {
+  constructor() {
+    super("Request was cancelled by the client");
+    this.name = "AgentAbortedError";
+  }
 }
 
 /** HTTP statuses where trying the fallback model is worthwhile. */
@@ -116,6 +129,42 @@ function toAirCard(ctx: ToolContext): AirCard | null {
     cigarettesToday: cigarettesPerDay(avg),
     hourly,
   };
+}
+
+const AIRING_ACTIVITY = /\b(air(ing)?|ventilat\w*|windows?)\b/i;
+
+/**
+ * Builds the daily smog-dose budget for a finished plan from the household
+ * profile and the tool results (live forecast, clean windows, chosen commute swap).
+ */
+export function toDayExposure(ctx: ToolContext, profile: HouseholdProfile | undefined): DayExposureResult | null {
+  if (!ctx.plan || !ctx.air || !profile) return null;
+  const next24 = ctx.air.hourly
+    .slice(0, 24)
+    .map((h) => h.pm25)
+    .filter((v): v is number => v != null);
+  if (next24.length === 0) return null;
+  const ambientAvgPm25 = next24.reduce((sum, v) => sum + v, 0) / next24.length;
+
+  const activity = ctx.windows.find((w) => w.best.length > 0 && !AIRING_ACTIVITY.test(w.activity));
+  const commuteMode: CommuteMode | undefined =
+    profile.commuteMode && profile.commuteMode !== "work_from_home" ? profile.commuteMode : undefined;
+  const planMode = ctx.commuteSwap && ctx.commuteSwap.from === commuteMode ? ctx.commuteSwap.to : undefined;
+
+  return estimateDayExposure({
+    ambientAvgPm25,
+    hasPurifier: profile.hasPurifier,
+    commute: commuteMode && profile.commuteKm ? { mode: commuteMode, planMode, oneWayKm: profile.commuteKm } : undefined,
+    activity: activity
+      ? {
+          label: activity.activity,
+          hours: activity.durationHours,
+          intensity: activity.intensity,
+          usualPm25: ambientAvgPm25,
+          planPm25: activity.best[0]!.avgPm25,
+        }
+      : undefined,
+  });
 }
 
 function describeToolError(error: unknown): string {
@@ -181,6 +230,7 @@ export class AirQualityAgent {
     let lastText = "";
 
     for (let turn = 0; turn < this.options.maxSteps; turn++) {
+      if (hooks.signal?.aborted) throw new AgentAbortedError();
       const turnStarted = Date.now();
       const response = await this.options.model.generate({
         model: modelName,
@@ -195,7 +245,7 @@ export class AirQualityAgent {
       if (response.text) lastText = response.text;
 
       if (response.functionCalls.length === 0) {
-        return this.finish(lastText, ctx, steps, modelName);
+        return this.finish(lastText, ctx, steps, modelName, input);
       }
 
       if (response.content) contents.push(response.content);
@@ -223,7 +273,7 @@ export class AirQualityAgent {
       contents.push({ role: "user", parts: executed.map((e) => e.part) });
 
       // Showing the plan is the agent's final action for a plan request.
-      if (ctx.plan) return this.finish(lastText, ctx, steps, modelName);
+      if (ctx.plan) return this.finish(lastText, ctx, steps, modelName, input);
     }
 
     this.options.logger?.warn(`[agent] step limit reached with ${modelName}`);
@@ -232,11 +282,20 @@ export class AirQualityAgent {
       ctx,
       steps,
       modelName,
+      input,
     );
   }
 
-  private finish(text: string, ctx: ToolContext, steps: AgentStep[], model: string): AgentResult {
+  private finish(text: string, ctx: ToolContext, steps: AgentStep[], model: string, input: AgentInput): AgentResult {
     const reply = text || ctx.plan?.headline || "Sorry, I couldn't come up with an answer. Please rephrase your question.";
-    return { reply, plan: ctx.plan ?? null, air: toAirCard(ctx), windows: ctx.windows, steps, model };
+    return {
+      reply,
+      plan: ctx.plan ?? null,
+      air: toAirCard(ctx),
+      windows: ctx.windows,
+      dayExposure: toDayExposure(ctx, input.profile),
+      steps,
+      model,
+    };
   }
 }

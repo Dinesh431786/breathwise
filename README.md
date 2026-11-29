@@ -28,14 +28,16 @@ People don't know that PM2.5 swings 3–4× within a single day, that agarbatti 
 3. You get a live air card, a 24-hour forecast chart, and a plan with a **routine**, **indoor hacks**, **smart swaps**, and a **WhatsApp message for your housing society**.
 4. Ask follow-ups: *"Can my son play cricket tomorrow evening?"* — the agent re-checks the forecast and answers.
 
-## What makes it different (USPs)
+## What makes it different (6 USPs)
 
 | | |
 |---|---|
+| 🫁 **Daily smog-dose budget** | Adds up the PM2.5 one adult breathes in over 24 hours — a usual day vs. a day following the plan (commute, outdoor time, sleep, home) — e.g. *"this plan cuts today's smog dose by 44%: ≈ 7.8 → 4.5 cigarettes"*. Computed deterministically from live data, never by the model. |
 | ⏰ **Clean-air windows** | Reads the hourly forecast to say *exactly when* to go out, exercise or open the windows — e.g. "3–4 PM cuts what you inhale by 68% vs. now". |
-| 🚬 **Impact you can feel** | Converts air into cigarette-equivalents (Berkeley Earth: 22 µg/m³ for a day ≈ 1 cigarette) and inhaled-dose reductions; every swap shows **both sides** — *your lungs* and *city air* (kg CO₂). |
-| 🤖 **Grounded, transparent agent** | Every number comes from a tool (live data or a cited reference table). Gemini plans and explains; it never invents figures. The UI shows "how the agent worked this out". |
-| 🏘️ **Built for Indian families & communities** | India's **CPCB AQI scale**, replies in **9 Indian languages**, and a one-tap community message for RWA / society WhatsApp groups. |
+| 🚬 **Two-sided impact you can feel** | Cigarette-equivalents (Berkeley Earth: 22 µg/m³ for a day ≈ 1 cigarette) and inhaled-dose changes; every swap shows **both sides** — *your lungs* and *city air* (kg CO₂). |
+| 🤖 **Grounded, transparent agent** | Every number comes from a tool (live data or a cited reference table). Gemini plans and explains; it never invents figures. Each tool call streams live and stays on screen as "how the agent worked this out". |
+| 📅 **Plan that fits your day** | One tap adds the clean-air windows to Google / Apple / Outlook calendar (`.ics`) with a 15-minute reminder, so the advice actually gets followed. |
+| 🏘️ **Built for Indian families & communities** | India's **CPCB AQI scale**, replies in **9 Indian languages** (or any language you ask for in chat), and a one-tap message for RWA / housing-society WhatsApp groups. |
 
 ## Challenge alignment
 
@@ -48,7 +50,7 @@ People don't know that PM2.5 swings 3–4× within a single day, that agarbatti 
 | Indoor air quality hacks | Tips matched to the home (fuel, purifier, vulnerable members) with impact |
 | Sustainable alternatives | Commute, cooking and heating swaps with CO₂ saved |
 | Tailored to location and lifestyle | City coordinates + profile drive every tool call; 9 reply languages |
-| Clearly explaining direct impact | Exposure % change, µg inhaled, cigarettes-equivalent, kg CO₂/day and /month |
+| Clearly explaining direct impact | Daily smog-dose budget (usual vs. plan), exposure % change, µg inhaled, cigarettes-equivalent, kg CO₂/day and /month |
 
 ## How the agent works
 
@@ -81,6 +83,7 @@ Numbers are rounded, indicative estimates — and the app says so.
 - **Air data** — [Open-Meteo Air Quality API](https://open-meteo.com/en/docs/air-quality-api) (Copernicus CAMS global forecast).
 - **Inhaled dose** — concentration × breathing rate × time; breathing rates from the US EPA *Exposure Factors Handbook* (2011, ch. 6).
 - **Cigarette equivalence** — Berkeley Earth rule of thumb (22 µg/m³ PM2.5 for 24 h ≈ 1 cigarette).
+- **Daily smog-dose budget** (`src/services/dayExposure.ts`) — 24 h for one adult: commute (in-vehicle factors), outdoor activity (24 h average vs. cleanest window), sleep and awake time at home (indoor/outdoor ratio 0.9 with windows open vs. 0.5 kept shut through peaks; bedroom HEPA removes ~65%). Dose ÷ air breathed gives the day's equivalent concentration, converted to cigarettes.
 - **Commute exposure & CO₂** — relative in-vehicle PM2.5 from Delhi on-road studies (e.g. Goel et al., 2015) and indicative Indian passenger-km emission factors.
 - **Home actions** — each entry in `src/services/impact.ts` cites its source (e.g. mosquito coils: Liu et al., 2003, *EHP*; plants myth: Cummings & Waring, 2020).
 
@@ -97,14 +100,16 @@ Numbers are rounded, indicative estimates — and the app says so.
 **Efficiency**
 - TTL caches with in-flight de-duplication (air data 15 min, geocoding 24 h); nearby coordinates share one upstream call.
 - Parallel tool execution; compact tool summaries keep prompts small; LOW thinking level for fast turns.
-- Per-turn timeouts, model fallback and a circuit breaker; no front-end framework or build step (~25 KB of JS/CSS).
+- Per-turn timeouts, model routing (plans → Hydrogen, quick follow-ups → Flash-Lite), fallback and a circuit breaker.
+- If the user closes the page mid-plan, the stream aborts the agent so no further model calls are billed.
+- No front-end framework or build step (~30 KB of JS/CSS).
 
 **Accessibility** (WCAG 2.2 AA-minded)
 - Semantic landmarks, skip link, labelled form controls, fieldset/legend, visible focus styles, 44 px targets.
 - AQI conveyed by text as well as colour; the forecast chart has a text summary and a full data table.
 - `aria-live` progress and chat updates, `prefers-reduced-motion` and dark-mode support, responsive down to 320 px.
 
-**Testing** — 85 Vitest tests (unit, agent loop with a scripted model double, HTTP API with Supertest), ~97% statement coverage, CI on every push.
+**Testing** — 99 Vitest tests (unit, agent loop with a scripted model double, streaming HTTP API with Supertest), ~97% statement coverage, CI on every push.
 
 ```bash
 npm test              # run all tests
@@ -142,7 +147,7 @@ src/
   createApp.ts        Express app: security headers, validation, rate limit, errors
   config.ts           environment configuration
   agent/              agent loop, Gemini client, system prompt, tools, plan schema
-  services/           geocoding, air quality, India AQI, clean windows, exposure, impact tables
+  services/           geocoding, air quality, India AQI, clean windows, exposure, daily dose budget, impact tables
   lib/                TTL cache, HTTP helper
 public/               accessible front end (HTML, CSS, vanilla JS module)
 tests/                Vitest unit + integration tests

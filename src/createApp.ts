@@ -66,8 +66,15 @@ export function createApp(deps: AppDeps): express.Express {
           formAction: ["'self'"],
         },
       },
+      // Same values as vercel.json (used for CDN-served assets), so responses never carry conflicting headers.
+      frameguard: { action: "deny" },
+      referrerPolicy: { policy: "strict-origin-when-cross-origin" },
     }),
   );
+  app.use((_req, res, next) => {
+    res.setHeader("Permissions-Policy", "camera=(), microphone=(), geolocation=()");
+    next();
+  });
 
   app.use(
     express.static(deps.publicDir ?? path.join(process.cwd(), "public"), {
@@ -116,13 +123,22 @@ export function createApp(deps: AppDeps): express.Express {
       "X-Accel-Buffering": "no",
     });
     res.flushHeaders();
-    const send = (payload: unknown) => res.write(`${JSON.stringify(payload)}\n`);
+    // Stop the agent (and further billed model calls) if the user closes the page mid-plan.
+    const controller = new AbortController();
+    res.on("close", () => {
+      if (!res.writableEnded) controller.abort();
+    });
+    const send = (payload: unknown) => {
+      if (!res.writableEnded && !res.destroyed) res.write(`${JSON.stringify(payload)}\n`);
+    };
     try {
-      const result = await deps.agent.run(input, { onEvent: (event) => send(event) });
+      const result = await deps.agent.run(input, { onEvent: (event) => send(event), signal: controller.signal });
       send({ type: "result", result });
     } catch (error) {
-      deps.logger?.error("[api] stream failed:", error instanceof Error ? error.message : error);
-      send({ type: "error", error: toPublicError(error).message });
+      if (!controller.signal.aborted) {
+        deps.logger?.error("[api] stream failed:", error instanceof Error ? error.message : error);
+        send({ type: "error", error: toPublicError(error).message });
+      }
     }
     res.end();
   });
