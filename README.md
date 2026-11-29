@@ -6,7 +6,7 @@ BreatheWise is a **GenAI agent built on Google Gemini** that helps families and 
 
 **🔗 Live app: https://breathewise-virid.vercel.app**
 
-**🎬 Demo video:** [Watch on YouTube](https://youtu.be/Q9RLf_dUsfI) (3 min narrated walkthrough of the live app)
+**🎬 Demo video:** [Watch on YouTube](https://youtu.be/Q9RLf_dUsfI) (3 min narrated walkthrough of the live app) · [MP4 in this repo](demo/breathewise-demo.mp4)
 
 
 **PromptWars Virtual · Challenge 6 — Urban Air Quality Assistant** · `#BuildwithAI` `#PromptWarsVirtual` `#Challenge6`
