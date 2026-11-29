@@ -253,7 +253,7 @@ function bestTimeCallout(air, windows) {
   );
 }
 
-function numbersExplainer() {
+function numbersExplainer(healthNote) {
   return el(
     "details",
     { className: "explain" },
@@ -261,7 +261,7 @@ function numbersExplainer() {
     el(
       "p",
       { className: "why" },
-      "PM2.5 are particles smaller than 2.5 micrometres — fine enough to reach deep into the lungs. India's AQI (CPCB) runs from 0 to 500: up to 100 is satisfactory, above 300 is very poor. The cigarette comparison is Berkeley Earth's estimate: breathing 22 µg/m³ of PM2.5 for a day is about one cigarette.",
+      `${healthNote ? `${healthNote} ` : ""}PM2.5 are particles smaller than 2.5 micrometres — fine enough to reach deep into the lungs. India's AQI (CPCB) runs from 0 to 500: up to 100 is satisfactory, above 300 is very poor. The cigarette comparison is Berkeley Earth's estimate: breathing 22 µg/m³ of PM2.5 for a day is about one cigarette.`,
     ),
   );
 }
@@ -291,13 +291,13 @@ function renderSummary(air, plan, windows) {
         el("li", {}, "PM2.5 ", el("strong", {}, air.pm25), " µg/m³"),
         air.pm10 != null ? el("li", {}, "PM10 ", el("strong", {}, air.pm10), " µg/m³") : null,
         air.no2 != null ? el("li", {}, "NO₂ ", el("strong", {}, air.no2), " µg/m³") : null,
+        el("li", {}, "Like smoking ", el("strong", {}, `≈ ${air.cigarettesToday} cigarettes`), " a day"),
         el("li", {}, `Updated ${observed} local time`),
       ),
       plan ? el("span", { className: `risk ${RISK_CLASS[plan.risk_level] ?? ""}` }, RISK_LABELS[plan.risk_level] ?? plan.risk_level) : null,
     ),
     bestTimeCallout(air, windows),
-    el("p", { className: "air-note" }, `Breathing the next 24 hours of this air is like smoking about ${air.cigarettesToday} cigarettes. ${air.aqi.healthNote}`),
-    numbersExplainer(),
+    numbersExplainer(air.aqi.healthNote),
   );
 
   chip.replaceChildren(el("span", {}, air.place?.split(",")[0] ?? ""), el("span", { className: `mini-aqi ${categoryClass(air.aqi.category)}` }, `AQI ${air.aqi.value}`));

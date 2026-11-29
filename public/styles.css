@@ -1486,3 +1486,27 @@ td {
     font-size: 1.3rem;
   }
 }
+
+/* Desktop one-screen dashboard: keep the Ask panel usable — chips in one scrollable row, messages always get room. */
+@media (min-width: 1100px) and (min-height: 660px) {
+  .ask .chips {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    padding-bottom: 6px;
+    margin-bottom: 10px;
+    scrollbar-width: thin;
+  }
+
+  .ask .chip {
+    flex-shrink: 0;
+    white-space: nowrap;
+  }
+
+  .ask .messages {
+    min-height: 120px;
+  }
+
+  .air-facts li {
+    white-space: nowrap;
+  }
+}
