@@ -38,6 +38,9 @@ describe("HTTP API", () => {
     expect(res.status).toBe(200);
     expect(res.text).toContain('<html lang="en">');
     expect(res.text).toContain("Skip to main content");
+    expect(res.text).toContain('role="tablist"');
+    expect(res.text).toContain('aria-current="step"');
+    expect(res.text).toMatch(/<label for="city">/);
     expect(res.headers["content-security-policy"]).toContain("script-src 'self'");
     expect(res.headers["x-content-type-options"]).toBe("nosniff");
     expect(res.headers["x-frame-options"]).toBe("DENY");

@@ -61,6 +61,20 @@ describe("tool handlers", () => {
     expect(ctx.windows).toHaveLength(1);
   });
 
+  it("looks ahead to tomorrow when only dirty hours are left today", async () => {
+    const { impl } = fakeFetch({
+      "air-quality-api": makeAirPayload({ currentTime: "2026-11-29T19:00", pm25: diurnalPm25(72) }),
+    });
+    const handlers = createToolHandlers({ timeoutMs: 1000, fetchImpl: impl });
+    const ctx: ToolContext = { windows: [] };
+    const result = (await handlers.find_clean_windows(
+      { latitude: 21.5, longitude: 78.5, activity: "evening walk", duration_hours: 1, intensity: "light", day: "today" },
+      ctx,
+    )) as { best: Array<{ start: string }>; note?: string };
+    expect(result.best[0]!.start).toBe("2026-11-30T13:00");
+    expect(result.note).toMatch(/tomorrow/);
+  });
+
   it("estimate_impact uses live PM2.5, never a model-supplied value", async () => {
     const { handlers, ctx } = setup();
     const result = (await handlers.estimate_impact(

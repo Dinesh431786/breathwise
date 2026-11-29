@@ -6,7 +6,7 @@ BreatheWise is a **GenAI agent built on Google Gemini** that helps families and 
 
 **🔗 Live app: https://breathewise-virid.vercel.app**
 
-**🎬 Demo video:** [YouTube](https://youtu.be/CesXheF2I2U) · [demo/breathewise-demo.mp4](demo/breathewise-demo.mp4) (3 min, narrated walkthrough of the live app covering all 6 USPs)
+**🎬 Demo video:** [demo/breathewise-demo.mp4](demo/breathewise-demo.mp4) (narrated walkthrough of the live app)
 
 **PromptWars Virtual · Challenge 6 — Urban Air Quality Assistant** · `#BuildwithAI` `#PromptWarsVirtual` `#Challenge6`
 
@@ -106,8 +106,22 @@ Numbers are rounded, indicative estimates — and the app says so.
 
 **Accessibility** (WCAG 2.2 AA-minded)
 - Semantic landmarks, skip link, labelled form controls, fieldset/legend, visible focus styles, 44 px targets.
-- AQI conveyed by text as well as colour; the forecast chart has a text summary and a full data table.
+- WAI-ARIA tabs pattern (arrow keys, Home/End) for the plan; a stepper with `aria-current="step"`.
+- AQI conveyed by text as well as colour; the 24-hour ribbon has a text summary and a full data table.
 - `aria-live` progress and chat updates, `prefers-reduced-motion` and dark-mode support, responsive down to 320 px.
+
+**UX design** — a three-step flow (*Your home → Agent plans → Your day*) built on established UX laws:
+
+| UX law | Where it shows up |
+|---|---|
+| Hick's law | Only city and family are asked up front; commute, fuel, language and purifier sit under an optional "More details" |
+| Fitts's law | One-tap city chips, full-width primary button, 44 px+ targets |
+| Tesler's law | Sensible defaults (work from home, LPG, English) so the agent absorbs the complexity |
+| Doherty threshold & goal-gradient | Live agent steps and a progress bar update every second or two while the plan is built |
+| Miller's law (chunking) | Results split into five tabs: Today's plan · Smog dose · Home & swaps · Share · How it worked |
+| Jakob's law | Familiar patterns: stepper, tabs, chips, chat |
+| Von Restorff effect | The cleanest hours are outlined on the 24-hour ribbon; the dose cut is the one big number |
+| Peak-end rule | The plan ends on concrete actions: add to calendar and share with your society |
 
 **Testing** — 99 Vitest tests (unit, agent loop with a scripted model double, streaming HTTP API with Supertest), ~97% statement coverage, CI on every push.
 

@@ -1,5 +1,6 @@
 // BreatheWise front end — plain ES module, no build step.
-// All model/user text is rendered with textContent (never innerHTML) to prevent XSS.
+// Flow: 1) your home  2) the agent plans (live)  3) your day (dashboard with tabs).
+// All model and user text is rendered with textContent (never innerHTML) to prevent XSS.
 
 const $ = (selector) => document.querySelector(selector);
 
@@ -9,23 +10,22 @@ const state = {
   /** Conversation sent to the agent: [{ role: "user" | "assistant", text }] */
   messages: [],
   busy: false,
+  lastResult: null,
 };
 
 const MODEL_NAMES = {
   "gemini-4-hydrogen": "Gemini 4 Hydrogen",
   "gemini-3.5-flash-lite": "Gemini 3.5 Flash-Lite",
 };
-
 const modelName = (id) => MODEL_NAMES[id] ?? id;
 
 const RISK_LABELS = {
-  low: "Low risk",
-  moderate: "Moderate risk",
-  high: "High risk",
-  very_high: "Very high risk",
-  severe: "Severe risk",
+  low: "Low risk today",
+  moderate: "Moderate risk today",
+  high: "High risk today",
+  very_high: "Very high risk today",
+  severe: "Severe risk today",
 };
-
 const RISK_CLASS = {
   low: "cat-good",
   moderate: "cat-moderate",
@@ -34,15 +34,18 @@ const RISK_CLASS = {
   severe: "cat-severe",
 };
 
+/** Typical number of tool steps in a plan; drives the progress bar (goal-gradient). */
+const EXPECTED_STEPS = 6;
+
+// ---------------------------------------------------------------- Helpers
+
 /** Small DOM helper: el("p", { className: "x" }, "text", childNode) */
 function el(tag, props = {}, ...children) {
   const node = document.createElement(tag);
   for (const [key, value] of Object.entries(props)) {
-    if (value === undefined || value === null) continue;
+    if (value === undefined || value === null || value === false) continue;
     if (key === "className") node.className = value;
-    else if (key === "dataset") Object.assign(node.dataset, value);
-    else if (key.startsWith("aria-") || key === "role" || key === "href" || key === "target" || key === "rel" || key === "type")
-      node.setAttribute(key, value);
+    else if (key.startsWith("aria-") || ["role", "href", "target", "rel", "type", "title", "tabindex"].includes(key)) node.setAttribute(key, value);
     else node[key] = value;
   }
   for (const child of children.flat()) {
@@ -52,28 +55,30 @@ function el(tag, props = {}, ...children) {
   return node;
 }
 
-function categoryClass(category) {
-  return `cat-${String(category).toLowerCase().replace(/\s+/g, "-")}`;
+/** Turns "**bold**" into <strong> nodes; everything stays text (no HTML parsing). */
+function richText(text) {
+  return String(text ?? "")
+    .split(/\*\*(.+?)\*\*/g)
+    .map((part, i) => (i % 2 === 1 ? el("strong", {}, part) : part.replace(/^#+\s*/gm, "")));
 }
+
+const categoryClass = (category) => `cat-${String(category).toLowerCase().replace(/\s+/g, "-")}`;
+const fmtNumber = (n) => Number(n).toLocaleString("en-IN");
 
 /** "2026-11-29T14:00" → "2 PM" */
 function formatHour(localTime) {
   const hour = Number.parseInt(localTime.slice(11, 13), 10);
-  const suffix = hour >= 12 ? "PM" : "AM";
   const h12 = hour % 12 === 0 ? 12 : hour % 12;
-  return `${h12} ${suffix}`;
+  return `${h12} ${hour >= 12 ? "PM" : "AM"}`;
 }
 
 function formatDay(localTime, referenceDate) {
   const date = localTime.slice(0, 10);
   if (date === referenceDate) return "";
-  const weekday = new Date(`${date}T12:00:00Z`).toLocaleDateString("en-IN", { weekday: "short", timeZone: "UTC" });
-  return `${weekday} `;
+  return `${new Date(`${date}T12:00:00Z`).toLocaleDateString("en-IN", { weekday: "short", timeZone: "UTC" })} `;
 }
 
-function formatWindow(window, referenceDate) {
-  return `${formatDay(window.start, referenceDate)}${formatHour(window.start)}–${formatHour(window.end)}`;
-}
+const formatWindow = (w, referenceDate) => `${formatDay(w.start, referenceDate)}${formatHour(w.start)}–${formatHour(w.end)}`;
 
 // ---------------------------------------------------------------- API
 
@@ -94,7 +99,7 @@ async function callAgent(onEvent) {
     } catch {
       /* non-JSON error page */
     }
-    throw new Error(data?.error ?? `Request failed (${response.status}). Please try again.`);
+    throw new Error(data?.error ?? `The request failed (HTTP ${response.status}). Try again.`);
   }
 
   const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
@@ -116,7 +121,7 @@ async function callAgent(onEvent) {
       else onEvent?.(event);
     }
   }
-  if (!result) throw new Error("The connection ended early. Please try again.");
+  if (!result) throw new Error("The connection closed before the plan arrived. Try again.");
   return result;
 }
 
@@ -130,208 +135,274 @@ function summariseForHistory(result) {
   return parts.join("\n").slice(0, 1800);
 }
 
-// ---------------------------------------------------------------- Progress
+// ---------------------------------------------------------------- Views + stepper
 
-function startProgress() {
-  $("#progress-title").textContent = "BreatheWise agent at work";
-  $("#steps").replaceChildren();
-  $("#model-used").textContent = "";
-  $("#progress-status").textContent = "Gemini is deciding which data it needs…";
-  $("#progress").hidden = false;
+const VIEWS = { start: "#view-start", working: "#view-working", dashboard: "#view-dashboard" };
+const STEP_OF_VIEW = { start: 1, working: 2, dashboard: 3 };
+
+function showView(name) {
+  for (const [key, selector] of Object.entries(VIEWS)) $(selector).hidden = key !== name;
+  const current = STEP_OF_VIEW[name];
+  for (let step = 1; step <= 3; step++) {
+    const item = $(`#step-${step}`);
+    item.classList.toggle("done", step < current);
+    if (step === current) item.setAttribute("aria-current", "step");
+    else item.removeAttribute("aria-current");
+  }
+  $("#new-plan").hidden = name !== "dashboard";
+  window.scrollTo({ top: 0 });
 }
 
-/** Live agent events → visible progress, so users watch the agent work. */
+// ---------------------------------------------------------------- Step 2: live progress
+
+function stepItem(step) {
+  return el(
+    "li",
+    { className: step.ok ? "" : "step-failed" },
+    el("span", { className: "step-mark", "aria-hidden": "true" }, step.ok ? "✓" : "✗"),
+    el("span", {}, `${step.label}${step.ok ? "" : " (failed — the agent adapted)"} `, el("span", { className: "step-time" }, `${step.ms} ms`)),
+  );
+}
+
+function setProgress(fraction) {
+  $("#progress-bar").style.width = `${Math.round(Math.min(1, Math.max(0.06, fraction)) * 100)}%`;
+}
+
+function resetStages() {
+  document.querySelectorAll(".stages li").forEach((stage, i) => {
+    stage.classList.remove("done", "failed");
+    stage.classList.toggle("active", i === 0);
+    const detail = stage.querySelector(".stage-detail");
+    detail.textContent = detail.dataset.default ?? detail.textContent;
+    detail.dataset.default = detail.textContent;
+  });
+}
+
+/** Ticks off the stage a tool belongs to and highlights the next one still pending. */
+function markStage(step) {
+  const stage = document.querySelector(`.stages li[data-stage="${step.tool}"]`);
+  if (!stage) return;
+  stage.classList.remove("active");
+  stage.classList.add(step.ok ? "done" : "failed");
+  stage.querySelector(".stage-detail").textContent = `${step.label} · ${step.ms} ms`;
+  const next = document.querySelector(".stages li:not(.done):not(.failed)");
+  document.querySelectorAll(".stages li.active").forEach((s) => s.classList.remove("active"));
+  next?.classList.add("active");
+}
+
+function startProgress() {
+  $("#live-steps").replaceChildren();
+  resetStages();
+  $("#progress-status").textContent = "Gemini is deciding which data it needs…";
+  setProgress(0.06);
+}
+
+/** Live agent events → visible progress (Doherty threshold: something changes every second or two). */
 function showProgressEvent(event) {
   const status = $("#progress-status");
   if (event.type === "model") {
     if (event.reason === "fallback") {
-      $("#steps").replaceChildren();
-      status.textContent = `Primary model busy — switched to ${modelName(event.model)}…`;
+      $("#live-steps").replaceChildren();
+      resetStages();
+      setProgress(0.1);
+      status.textContent = `The primary model is busy, so ${modelName(event.model)} is taking over…`;
     } else {
       status.textContent = `Planning with ${modelName(event.model)}…`;
     }
     return;
   }
   if (event.type === "step") {
-    const { step } = event;
-    $("#steps").append(stepItem(step));
-    status.textContent = step.tool === "show_plan" ? "Plan ready!" : "Thinking about the next step…";
+    const list = $("#live-steps");
+    list.append(stepItem(event.step));
+    markStage(event.step);
+    const done = list.children.length;
+    setProgress(event.step.tool === "show_plan" ? 1 : Math.min(0.92, 0.1 + done / (EXPECTED_STEPS + 1)));
+    status.textContent = event.step.tool === "show_plan" ? "Your plan is ready." : `Step ${done} done — choosing the next one…`;
   }
 }
 
-function stepItem(step) {
+// ---------------------------------------------------------------- Step 3: dashboard
+
+/** The single most useful answer: the soonest cleanest window the agent found (answer-first UX). */
+function soonestWindow(windows) {
+  return (windows ?? [])
+    .map((w) => w.best?.[0])
+    .filter(Boolean)
+    .sort((a, b) => a.start.localeCompare(b.start))[0];
+}
+
+function bestTimeCallout(air, windows) {
+  const best = soonestWindow(windows);
+  if (!best || !air) return null;
+  const referenceDate = air.observedAt.slice(0, 10);
+  if (best.avgPm25 >= air.pm25 * 0.9) {
+    return el(
+      "div",
+      { className: "best-callout" },
+      el("p", { className: "best-label" }, "No cleaner window in the next 48 hours"),
+      el("p", { className: "why" }, "Keep windows shut, limit time outdoors and wear a well-fitted N95 if you must go out."),
+    );
+  }
+  const clean = CLEAN_CATEGORIES.includes(best.category);
   return el(
-    "li",
-    { className: step.ok ? "" : "step-failed" },
-    `${step.ok ? "✓" : "✗"} ${step.label}${step.ok ? "" : " (failed — the agent adapted)"} `,
-    el("span", { className: "step-time" }, `· ${step.ms} ms`),
+    "div",
+    { className: "best-callout" },
+    el("p", { className: "best-label" }, clean ? "Best time to step out" : "Least-bad time to step out"),
+    el("p", { className: "best-time" }, formatWindow(best, referenceDate)),
+    el("p", { className: "why" }, `${best.category} air (PM2.5 ${best.avgPm25} vs ${air.pm25} now). Until then, keep windows shut.`),
   );
 }
 
-/** Keeps the agent's activity on screen as a transparent "how it worked" record. */
-function finishProgress(result, startedAt) {
-  const seconds = ((performance.now() - startedAt) / 1000).toFixed(1);
-  $("#progress-title").textContent = "How the agent worked this out";
-  $("#progress-status").textContent = `✓ Done in ${seconds} s with ${modelName(result.model)} — every number below comes from these tool calls.`;
-  $("#steps").replaceChildren(...result.steps.map(stepItem));
-  const referenceDate = result.air?.observedAt?.slice(0, 10);
-  const windowsText = (result.windows ?? [])
-    .filter((w) => w.best?.length)
-    .map((w) => `${w.activity}: ${formatWindow(w.best[0], referenceDate)}`)
-    .join(" · ");
-  $("#model-used").textContent = windowsText ? `Cleanest windows found → ${windowsText}` : "";
+function numbersExplainer() {
+  return el(
+    "details",
+    { className: "explain" },
+    el("summary", {}, "What do these numbers mean?"),
+    el(
+      "p",
+      { className: "why" },
+      "PM2.5 are particles smaller than 2.5 micrometres — fine enough to reach deep into the lungs. India's AQI (CPCB) runs from 0 to 500: up to 100 is satisfactory, above 300 is very poor. The cigarette comparison is Berkeley Earth's estimate: breathing 22 µg/m³ of PM2.5 for a day is about one cigarette.",
+    ),
+  );
 }
 
-// ---------------------------------------------------------------- Rendering
-
-function renderAir(air) {
-  const card = $("#air-card");
+function renderSummary(air, plan, windows) {
+  const box = $("#air-summary");
+  const chip = $("#summary-chip");
   if (!air) {
-    card.hidden = true;
+    box.replaceChildren();
+    chip.hidden = true;
     return;
   }
-  card.hidden = false;
   const observed = `${formatHour(air.observedAt)}, ${new Date(`${air.observedAt.slice(0, 10)}T12:00:00Z`).toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: "UTC" })}`;
-
-  const badge = el(
-    "div",
-    { className: `aqi-badge ${categoryClass(air.aqi.category)}`, role: "img", "aria-label": `India AQI ${air.aqi.value}, ${air.aqi.category}` },
-    el("div", {}, el("div", { className: "aqi-value" }, air.aqi.value), el("div", { className: "aqi-label" }, air.aqi.category)),
-  );
-
-  const meta = el(
-    "div",
-    { className: "air-meta" },
-    el("h3", { id: "air-title" }, `Air right now in ${air.place ?? "your area"}`),
-    el("p", { className: "hint" }, `India AQI (CPCB scale) · updated ${observed} local time`),
+  box.replaceChildren(
     el(
-      "ul",
-      { className: "air-stats" },
-      el("li", {}, "PM2.5 ", el("strong", {}, air.pm25), " µg/m³"),
-      air.pm10 != null ? el("li", {}, "PM10 ", el("strong", {}, air.pm10), " µg/m³") : null,
-      air.no2 != null ? el("li", {}, "NO₂ ", el("strong", {}, air.no2), " µg/m³") : null,
+      "div",
+      { className: `aqi-badge ${categoryClass(air.aqi.category)}`, role: "img", "aria-label": `India AQI ${air.aqi.value}, ${air.aqi.category}` },
+      el("div", {}, el("div", { className: "aqi-value" }, air.aqi.value), el("div", { className: "aqi-label" }, air.aqi.category)),
     ),
-    el("p", { className: "why" }, air.aqi.healthNote),
-    el("p", { className: "cigarettes" }, `Breathing the next 24 hours of this air ≈ ${air.cigarettesToday} cigarettes 🚬`),
+    el(
+      "div",
+      {},
+      el("p", { className: "air-place" }, `${air.place ?? "Your area"} right now`),
+      el(
+        "ul",
+        { className: "air-facts" },
+        el("li", {}, "PM2.5 ", el("strong", {}, air.pm25), " µg/m³"),
+        air.pm10 != null ? el("li", {}, "PM10 ", el("strong", {}, air.pm10), " µg/m³") : null,
+        air.no2 != null ? el("li", {}, "NO₂ ", el("strong", {}, air.no2), " µg/m³") : null,
+        el("li", {}, `Updated ${observed} local time`),
+      ),
+      plan ? el("span", { className: `risk ${RISK_CLASS[plan.risk_level] ?? ""}` }, RISK_LABELS[plan.risk_level] ?? plan.risk_level) : null,
+    ),
+    bestTimeCallout(air, windows),
+    el("p", { className: "air-note" }, `Breathing the next 24 hours of this air is like smoking about ${air.cigarettesToday} cigarettes. ${air.aqi.healthNote}`),
+    numbersExplainer(),
   );
 
-  card.replaceChildren(badge, meta);
+  chip.replaceChildren(el("span", {}, air.place?.split(",")[0] ?? ""), el("span", { className: `mini-aqi ${categoryClass(air.aqi.category)}` }, `AQI ${air.aqi.value}`));
+  chip.hidden = false;
 }
 
-function renderForecast(air, windows) {
-  const bars = $("#forecast-bars");
+function renderRibbon(air, windows) {
+  const ribbon = $("#day-ribbon");
+  const axis = $("#ribbon-axis");
   const tbody = $("#forecast-table tbody");
-  bars.replaceChildren();
+  ribbon.replaceChildren();
+  axis.replaceChildren();
   tbody.replaceChildren();
-  if (!air || air.hourly.length === 0) return;
+  if (!air?.hourly?.length) return;
 
-  const bestStarts = new Set();
+  const bestHours = new Set();
   for (const w of windows ?? []) {
-    for (const b of w.best ?? []) {
-      const start = Date.parse(`${b.start}:00Z`);
-      const end = Date.parse(`${b.end}:00Z`);
-      for (let t = start; t < end; t += 3_600_000) bestStarts.add(new Date(t).toISOString().slice(0, 13));
+    for (const b of w.best?.slice(0, 1) ?? []) {
+      for (let t = Date.parse(`${b.start}:00Z`); t < Date.parse(`${b.end}:00Z`); t += 3_600_000) {
+        bestHours.add(new Date(t).toISOString().slice(0, 13));
+      }
     }
   }
-
-  const max = Math.max(150, ...air.hourly.map((h) => h.pm25));
   const referenceDate = air.observedAt.slice(0, 10);
-  const lowest = air.hourly.reduce((a, b) => (b.pm25 < a.pm25 ? b : a));
-  bars.setAttribute("role", "img");
-  bars.setAttribute(
+  const hours = air.hourly.slice(0, 48);
+  ribbon.style.gridTemplateColumns = `repeat(${hours.length}, minmax(0, 1fr))`;
+  const cleanest = hours.reduce((a, b) => (b.pm25 < a.pm25 ? b : a));
+  ribbon.setAttribute("role", "img");
+  ribbon.setAttribute(
     "aria-label",
-    `Hourly PM2.5 for the next ${air.hourly.length} hours. Lowest ${lowest.pm25} at ${formatDay(lowest.time, referenceDate)}${formatHour(lowest.time)}. Full values are in the table below.`,
+    `Next ${hours.length} hours of air. Cleanest hour ${formatDay(cleanest.time, referenceDate)}${formatHour(cleanest.time)} at PM2.5 ${cleanest.pm25}. The full values are in the table below.`,
   );
 
-  air.hourly.forEach((hour, i) => {
-    const isBest = bestStarts.has(hour.time.slice(0, 13));
-    const bar = el("div", {
-      className: `bar ${categoryClass(hour.category)}${isBest ? " best" : ""}`,
-      title: `${formatHour(hour.time)}: PM2.5 ${hour.pm25} (AQI ${hour.aqi}, ${hour.category})`,
-    });
-    bar.style.height = `${Math.max(3, Math.round((hour.pm25 / max) * 100))}%`;
-    if (i % 3 === 0) bar.append(el("span", { className: "bar-hour", "aria-hidden": "true" }, formatHour(hour.time)));
-    bars.append(bar);
-
+  hours.forEach((hour, i) => {
+    const best = bestHours.has(hour.time.slice(0, 13));
+    const cell = el("span", { className: `cell ${categoryClass(hour.category)}${best ? " best" : ""}`, title: `${formatHour(hour.time)}: PM2.5 ${hour.pm25}, AQI ${hour.aqi} (${hour.category})` });
+    cell.style.setProperty("--i", String(i));
+    ribbon.append(cell);
     tbody.append(
       el(
         "tr",
         {},
-        el("td", {}, `${formatDay(hour.time, referenceDate)}${formatHour(hour.time)}${isBest ? " (cleanest)" : ""}`),
+        el("td", {}, `${formatDay(hour.time, referenceDate)}${formatHour(hour.time)}${best ? " (cleanest)" : ""}`),
         el("td", {}, hour.pm25),
         el("td", {}, hour.aqi),
         el("td", {}, hour.category),
       ),
     );
   });
+  const step = hours.length > 24 ? 8 : 6;
+  for (let i = 0; i < hours.length; i += step) axis.append(el("span", {}, `${formatDay(hours[i].time, referenceDate)}${formatHour(hours[i].time)}`));
+
+  renderWindowList(windows, referenceDate);
 }
 
-/** USP: the plan's total effect on what one adult breathes in today (usual day vs. plan). */
-function renderDoseBudget(dose) {
-  if (!dose) return null;
-  const max = Math.max(dose.usual.micrograms, dose.plan.micrograms, 1);
-  const fmt = (n) => n.toLocaleString("en-IN");
-  const row = (label, value, cigs, className) => {
-    const bar = el("div", { className: `dose-bar ${className}` });
-    bar.style.width = `${Math.max(4, Math.round((value / max) * 100))}%`;
-    return el(
-      "div",
-      { className: "dose-row" },
-      el("span", { className: "dose-label" }, label),
-      el("div", { className: "dose-track", "aria-hidden": "true" }, bar),
-      el("span", { className: "dose-value" }, `${fmt(value)} µg · ≈ ${cigs} cigarettes`),
-    );
-  };
-  return el(
-    "section",
-    { className: "plan-section dose", "aria-labelledby": "dose-title" },
-    el("h4", { id: "dose-title" }, `🫁 Today's smog dose — this plan cuts it by ${dose.reductionPct}%`),
-    el("p", { className: "why" }, "PM2.5 that one adult in your home would breathe in over the next 24 hours."),
-    row("Usual day", dose.usual.micrograms, dose.usual.cigarettes, "dose-usual"),
-    row("With this plan", dose.plan.micrograms, dose.plan.cigarettes, "dose-plan"),
-    el(
-      "details",
-      {},
-      el("summary", {}, "See the breakdown and assumptions"),
+/** Groups activities that share the same cleanest window: "Tue 2–3 PM · Moderate — airing the home, evening walk". */
+function renderWindowList(windows, referenceDate) {
+  const list = $("#ribbon-windows");
+  const groups = new Map();
+  for (const w of windows ?? []) {
+    const best = w.best?.[0];
+    if (!best) continue;
+    const key = `${best.start}|${best.end}`;
+    const group = groups.get(key) ?? { best, activities: [] };
+    group.activities.push(w.activity);
+    groups.set(key, group);
+  }
+  list.replaceChildren(
+    ...[...groups.values()].map(({ best, activities }) =>
       el(
-        "div",
-        { className: "table-scroll" },
-        el(
-          "table",
-          {},
-          el("caption", { className: "visually-hidden" }, "Smog dose by part of the day"),
-          el("thead", {}, el("tr", {}, el("th", { scope: "col" }, "Part of the day"), el("th", { scope: "col" }, "Usual (µg)"), el("th", { scope: "col" }, "With plan (µg)"))),
-          el("tbody", {}, dose.breakdown.map((line) => el("tr", {}, el("td", {}, line.label), el("td", {}, fmt(line.usual)), el("td", {}, fmt(line.plan))))),
-        ),
+        "li",
+        {},
+        el("span", { className: `window-time ${categoryClass(best.category)}` }, formatWindow(best, referenceDate)),
+        el("span", {}, `${activities.join(", ")} · PM2.5 ${best.avgPm25}, ${best.category}`),
       ),
-      el("p", { className: "hint" }, dose.note),
     ),
   );
+  list.hidden = groups.size === 0;
 }
 
 /** "2026-11-29T15:00" → "20261129T150000" (floating local time, as shown in the app). */
 const toIcsTime = (local) => `${local.slice(0, 16).replace(/[-:]/g, "")}00`;
 const escapeIcs = (text) => String(text).replace(/\\/g, "\\\\").replace(/;/g, "\\;").replace(/,/g, "\\,").replace(/\n/g, "\\n");
+const CLEAN_CATEGORIES = ["Good", "Satisfactory", "Moderate"];
 
-/** USP: one tap puts the cleanest-air windows into the family calendar (.ics works with Google, Apple and Outlook). */
+/** The cleanest windows as an .ics file (Google, Apple and Outlook calendars), with a 15-minute reminder. */
 function buildCalendar(windows, place) {
   const stamp = `${new Date().toISOString().replace(/[-:]/g, "").slice(0, 15)}Z`;
-  const events = windows
+  const events = (windows ?? [])
     .filter((w) => w.best?.length)
     .map((w, i) => {
       const best = w.best[0];
+      const kind = CLEAN_CATEGORIES.includes(best.category) ? "Clean-air window" : "Least-polluted hours";
       return [
         "BEGIN:VEVENT",
         `UID:breathewise-${toIcsTime(best.start)}-${i}@breathewise`,
         `DTSTAMP:${stamp}`,
         `DTSTART:${toIcsTime(best.start)}`,
         `DTEND:${toIcsTime(best.end)}`,
-        `SUMMARY:${escapeIcs(`${["Good", "Satisfactory", "Moderate"].includes(best.category) ? "Clean-air window" : "Least-polluted hours"}: ${w.activity}`)}`,
+        `SUMMARY:${escapeIcs(`${kind}: ${w.activity}`)}`,
         `DESCRIPTION:${escapeIcs(`Cleanest forecast hours${place ? ` in ${place}` : ""}: average PM2.5 ${best.avgPm25} µg/m³ (India AQI ${best.indiaAqi}, ${best.category}). Planned with BreatheWise.`)}`,
         "BEGIN:VALARM",
         "TRIGGER:-PT15M",
         "ACTION:DISPLAY",
-        `DESCRIPTION:${escapeIcs(`Clean air soon: ${w.activity}`)}`,
+        `DESCRIPTION:${escapeIcs(`Coming up: ${w.activity}`)}`,
         "END:VALARM",
         "END:VEVENT",
       ].join("\r\n");
@@ -341,9 +412,9 @@ function buildCalendar(windows, place) {
 }
 
 function calendarButton(windows, place) {
-  const ics = buildCalendar(windows ?? [], place);
+  const ics = buildCalendar(windows, place);
   if (!ics) return null;
-  const button = el("button", { type: "button", className: "btn btn-secondary calendar-btn" }, "📅 Add clean-air windows to my calendar");
+  const button = el("button", { type: "button", className: "btn btn-secondary calendar-btn" }, "Add these times to my calendar");
   button.addEventListener("click", () => {
     const url = URL.createObjectURL(new Blob([ics], { type: "text/calendar;charset=utf-8" }));
     const link = el("a", { href: url });
@@ -352,144 +423,205 @@ function calendarButton(windows, place) {
     link.click();
     link.remove();
     window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-    button.textContent = "📅 Calendar file downloaded ✓";
+    button.textContent = "Added — calendar file downloaded";
   });
   return button;
 }
 
-function renderPlan(plan, result = {}) {
-  const card = $("#plan-card");
-  if (!plan) return;
-  card.hidden = false;
-
-  const head = el(
-    "div",
-    { className: "plan-head" },
-    el("div", {}, el("h3", { id: "plan-title" }, "Your clean-air plan"), el("p", { className: "plan-headline" }, ...richText(plan.headline))),
-    el("span", { className: `risk ${RISK_CLASS[plan.risk_level] ?? ""}` }, RISK_LABELS[plan.risk_level] ?? plan.risk_level),
-  );
-
-  const routine = el(
-    "section",
-    { className: "plan-section", "aria-labelledby": "routine-title" },
-    el("h4", { id: "routine-title" }, "⏰ Today's low-exposure routine"),
+function renderPlanTab(plan, result) {
+  const panel = $("#panel-plan");
+  panel.replaceChildren(
+    el("h3", {}, "Your low-exposure routine"),
     el(
       "ol",
       { className: "timeline" },
       plan.routine.map((item) =>
-        el("li", {}, el("span", { className: "time" }, item.time), el("div", {}, el("p", { className: "action" }, ...richText(item.action)), el("p", { className: "why" }, ...richText(item.why)))),
+        el(
+          "li",
+          {},
+          el("span", { className: "time" }, item.time),
+          el("div", {}, el("p", { className: "action" }, ...richText(item.action)), el("p", { className: "why" }, ...richText(item.why))),
+        ),
       ),
     ),
-    calendarButton(result.windows, result.air?.place),
+    el("div", { className: "panel-actions" }, calendarButton(result.windows, result.air?.place)),
   );
+}
 
-  const tips = plan.indoor_tips.length
-    ? el(
-        "section",
-        { className: "plan-section", "aria-labelledby": "tips-title" },
-        el("h4", { id: "tips-title" }, "🏠 Indoor air hacks for your home"),
+/** USP: the plan's total effect on what one adult breathes in today (usual day vs. plan). */
+function renderDoseTab(dose) {
+  const panel = $("#panel-dose");
+  if (!dose) {
+    panel.replaceChildren(el("p", { className: "why" }, "Add your commute under “More details” to see your full daily smog dose."));
+    return;
+  }
+  const max = Math.max(dose.usual.micrograms, dose.plan.micrograms, 1);
+  const row = (label, value, cigs, className) => {
+    const bar = el("div", { className: `dose-bar ${className}` });
+    bar.style.width = `${Math.max(4, Math.round((value / max) * 100))}%`;
+    return el(
+      "div",
+      { className: "dose-row" },
+      el("span", { className: "dose-label" }, label),
+      el("div", { className: "dose-track", "aria-hidden": "true" }, bar),
+      el("span", { className: "dose-value" }, `${fmtNumber(value)} µg ≈ ${cigs} cigarettes`),
+    );
+  };
+  panel.replaceChildren(
+    el("div", { className: "dose-hero" }, el("span", { className: "dose-number" }, `−${dose.reductionPct}%`), el("h3", {}, "less smog in your lungs today with this plan")),
+    el("p", { className: "why" }, "PM2.5 one adult in your home would breathe in over the next 24 hours — commute, outdoor time, sleep and time at home."),
+    row("Usual day", dose.usual.micrograms, dose.usual.cigarettes, "dose-usual"),
+    row("With this plan", dose.plan.micrograms, dose.plan.cigarettes, "dose-plan"),
+    el(
+      "details",
+      { className: "dose-details" },
+      el("summary", {}, "See where the dose comes from"),
+      el(
+        "div",
+        { className: "table-scroll" },
         el(
-          "ul",
-          { className: "tile-grid" },
-          plan.indoor_tips.map((tip) =>
-            el(
-              "li",
-              { className: "tile" },
-              el("h5", {}, tip.tip),
-              el("p", { className: "impact" }, el("span", { className: "impact-tag" }, "Impact"), ...richText(tip.impact)),
-              el("p", { className: "why" }, ...richText(tip.why)),
-            ),
+          "table",
+          {},
+          el("caption", { className: "visually-hidden" }, "Smog dose by part of the day"),
+          el("thead", {}, el("tr", {}, el("th", { scope: "col" }, "Part of the day"), el("th", { scope: "col" }, "Usual (µg)"), el("th", { scope: "col" }, "With plan (µg)"))),
+          el("tbody", {}, dose.breakdown.map((line) => el("tr", {}, el("td", {}, line.label), el("td", {}, fmtNumber(line.usual)), el("td", {}, fmtNumber(line.plan))))),
+        ),
+      ),
+      el("p", { className: "hint" }, dose.note),
+    ),
+  );
+}
+
+function renderHomeTab(plan) {
+  const panel = $("#panel-home");
+  const sections = [];
+  if (plan.indoor_tips.length) {
+    sections.push(
+      el("h3", {}, "Indoor air, tailored to your home"),
+      el(
+        "ul",
+        { className: "item-list" },
+        plan.indoor_tips.map((tip) =>
+          el(
+            "li",
+            {},
+            el("p", { className: "item-title" }, ...richText(tip.tip)),
+            el("p", { className: "impact" }, el("span", { className: "impact-tag" }, "Impact"), el("span", {}, ...richText(tip.impact))),
+            el("p", { className: "why" }, ...richText(tip.why)),
           ),
         ),
-      )
-    : null;
-
-  const swaps = plan.swaps.length
-    ? el(
-        "section",
-        { className: "plan-section", "aria-labelledby": "swaps-title" },
-        el("h4", { id: "swaps-title" }, "🌱 Smarter swaps — protect yourself and pollute less"),
-        el(
-          "ul",
-          { className: "tile-grid" },
-          plan.swaps.map((swap) =>
-            el(
-              "li",
-              { className: "tile" },
-              el("h5", {}, swap.swap),
-              el("p", { className: "impact" }, el("span", { className: "impact-tag" }, "Your lungs"), ...richText(swap.exposure_impact)),
-              el("p", { className: "impact" }, el("span", { className: "impact-tag" }, "City air"), ...richText(swap.emission_impact)),
-              el("p", { className: "why" }, ...richText(swap.why)),
-            ),
+      ),
+    );
+  }
+  if (plan.swaps.length) {
+    sections.push(
+      el("h3", {}, "Swaps that protect you and pollute less"),
+      el(
+        "ul",
+        { className: "item-list" },
+        plan.swaps.map((swap) =>
+          el(
+            "li",
+            {},
+            el("p", { className: "item-title" }, ...richText(swap.swap)),
+            el("p", { className: "impact" }, el("span", { className: "impact-tag" }, "Your lungs"), el("span", {}, ...richText(swap.exposure_impact))),
+            el("p", { className: "impact" }, el("span", { className: "impact-tag" }, "City air"), el("span", {}, ...richText(swap.emission_impact))),
+            el("p", { className: "why" }, ...richText(swap.why)),
           ),
         ),
-      )
-    : null;
+      ),
+    );
+  }
+  panel.replaceChildren(...(sections.length ? sections : [el("p", { className: "why" }, "No home changes needed today.")]));
+}
 
+function renderShareTab(plan) {
   const copyButton = el("button", { type: "button", className: "btn btn-secondary" }, "Copy message");
   copyButton.addEventListener("click", async () => {
     try {
       await navigator.clipboard.writeText(plan.community_message);
-      copyButton.textContent = "Copied ✓";
+      copyButton.textContent = "Copied";
     } catch {
       copyButton.textContent = "Copy failed — select the text instead";
     }
     window.setTimeout(() => (copyButton.textContent = "Copy message"), 2500);
   });
-
-  const community = el(
-    "section",
-    { className: "community", "aria-labelledby": "community-title" },
-    el("h4", { id: "community-title" }, "🏘️ Share with your society / RWA group"),
-    el("blockquote", {}, plan.community_message),
+  $("#panel-share").replaceChildren(
+    el("h3", {}, "Share with your housing society"),
+    el("p", { className: "why" }, "A ready-to-send note for your society or RWA group, so neighbours can plan around the same clean hours."),
+    el("blockquote", { className: "share-quote" }, plan.community_message),
     el(
       "div",
-      { className: "button-row" },
+      { className: "panel-actions" },
+      el("a", { className: "btn btn-primary", href: `https://wa.me/?text=${encodeURIComponent(plan.community_message)}`, target: "_blank", rel: "noopener noreferrer" }, "Share on WhatsApp"),
       copyButton,
-      el(
-        "a",
-        { className: "btn btn-primary", href: `https://wa.me/?text=${encodeURIComponent(plan.community_message)}`, target: "_blank", rel: "noopener noreferrer" },
-        "Share on WhatsApp",
-      ),
     ),
   );
-
-  card.replaceChildren(...[head, renderDoseBudget(result.dayExposure), routine, tips, swaps, community].filter(Boolean));
 }
 
-function renderResult(result) {
-  if (result.air) {
-    renderAir(result.air);
-    renderForecast(result.air, result.windows);
+function renderHowTab(result, seconds) {
+  const referenceDate = result.air?.observedAt?.slice(0, 10);
+  const windowsText = (result.windows ?? [])
+    .filter((w) => w.best?.length)
+    .map((w) => `${w.activity}: ${formatWindow(w.best[0], referenceDate)}`);
+  $("#panel-how").replaceChildren(
+    el("h3", {}, `The agent made ${result.steps.length} tool calls in ${seconds} s`),
+    el("p", { className: "why" }, `Reasoning by ${modelName(result.model)}. Every number in your plan comes from these calls — live air data and cited reference tables — never from the model's memory.`),
+    el("ol", { className: "steps" }, result.steps.map(stepItem)),
+    windowsText.length ? el("p", { className: "hint" }, `Cleanest windows found: ${windowsText.join("; ")}.`) : null,
+  );
+}
+
+function renderResult(result, seconds) {
+  state.lastResult = result;
+  renderSummary(result.air, result.plan, result.windows);
+  renderRibbon(result.air, result.windows);
+  if (result.plan) {
+    $("#dash-title").replaceChildren(...richText(result.plan.headline));
+    renderPlanTab(result.plan, result);
+    renderDoseTab(result.dayExposure);
+    renderHomeTab(result.plan);
+    renderShareTab(result.plan);
   }
-  if (result.plan) renderPlan(result.plan, result);
-  $("#results").hidden = false;
+  if (seconds !== undefined) renderHowTab(result, seconds);
 }
 
-/** Turns "**bold**" into <strong> nodes; everything stays text (no HTML parsing). */
-function richText(text) {
-  return String(text)
-    .split(/\*\*(.+?)\*\*/g)
-    .map((part, i) => (i % 2 === 1 ? el("strong", {}, part) : part.replace(/^#+\s*/gm, "")));
+// ---------------------------------------------------------------- Tabs (WAI-ARIA tabs pattern)
+
+function selectTab(tab, focus = false) {
+  const tabs = [...document.querySelectorAll('[role="tab"]')];
+  for (const t of tabs) {
+    const selected = t === tab;
+    t.setAttribute("aria-selected", String(selected));
+    t.tabIndex = selected ? 0 : -1;
+    document.getElementById(t.getAttribute("aria-controls")).hidden = !selected;
+  }
+  if (focus) tab.focus();
 }
 
-function addMessage(role, text) {
-  const node = el("p", { className: `msg msg-${role}` }, ...richText(text));
-  $("#messages").append(node);
-  node.scrollIntoView({ behavior: "smooth", block: "nearest" });
+function initTabs() {
+  const tabs = [...document.querySelectorAll('[role="tab"]')];
+  tabs.forEach((tab, index) => {
+    tab.addEventListener("click", () => selectTab(tab));
+    tab.addEventListener("keydown", (event) => {
+      const moves = { ArrowRight: index + 1, ArrowLeft: index - 1, Home: 0, End: tabs.length - 1 };
+      if (!(event.key in moves)) return;
+      event.preventDefault();
+      selectTab(tabs[(moves[event.key] + tabs.length) % tabs.length], true);
+    });
+  });
 }
 
-// ---------------------------------------------------------------- Form handling
+// ---------------------------------------------------------------- Step 1: form
 
 function readProfile(form) {
   const data = new FormData(form);
-  const commuteMode = data.get("commuteMode");
   const km = Number.parseFloat(String(data.get("commuteKm") ?? ""));
   const outdoorActivity = String(data.get("outdoorActivity") ?? "").trim();
   return {
     city: String(data.get("city") ?? "").trim(),
     members: data.getAll("members").map(String),
-    commuteMode: commuteMode ? String(commuteMode) : undefined,
+    commuteMode: String(data.get("commuteMode") ?? "work_from_home"),
     commuteKm: Number.isFinite(km) && km > 0 ? km : undefined,
     cookingFuel: String(data.get("cookingFuel") ?? "lpg"),
     hasPurifier: data.get("hasPurifier") === "on",
@@ -501,55 +633,85 @@ function setBusy(busy) {
   state.busy = busy;
   $("#submit-btn").disabled = busy;
   $("#chat-send").disabled = busy;
-  $("#submit-btn").textContent = busy ? "Working on your plan…" : "Get my clean-air plan";
-  document.querySelector("main").setAttribute("aria-busy", String(busy));
+  $("#submit-btn").textContent = busy ? "Building your plan…" : "Build my clean-air plan";
+  $("main").setAttribute("aria-busy", String(busy));
+}
+
+function showFieldError(message) {
+  const city = $("#city");
+  const error = $("#city-error");
+  if (message) {
+    city.setAttribute("aria-invalid", "true");
+    error.textContent = message;
+    error.hidden = false;
+    city.focus();
+  } else {
+    city.removeAttribute("aria-invalid");
+    error.hidden = true;
+  }
 }
 
 async function handlePlanSubmit(event) {
   event.preventDefault();
   if (state.busy) return;
   const form = event.currentTarget;
-  const errorBox = $("#form-error");
-  const cityInput = $("#city");
+  const formError = $("#form-error");
   const profile = readProfile(form);
 
   if (profile.city.length < 2) {
-    cityInput.setAttribute("aria-invalid", "true");
-    errorBox.textContent = "Please enter your city or town.";
-    errorBox.hidden = false;
-    cityInput.focus();
+    showFieldError("Enter your city or town, or pick one above.");
     return;
   }
-  cityInput.removeAttribute("aria-invalid");
-  errorBox.hidden = true;
+  showFieldError(null);
+  formError.hidden = true;
 
   state.profile = profile;
   state.language = String(new FormData(form).get("language") ?? "English");
-  const ask = `Create today's clean-air plan for my household in ${profile.city}.${
-    profile.outdoorActivity ? ` Include the best time for: ${profile.outdoorActivity}.` : ""
-  }`;
-  state.messages = [{ role: "user", text: ask }];
+  state.messages = [
+    {
+      role: "user",
+      text: `Create today's clean-air plan for my household in ${profile.city}.${profile.outdoorActivity ? ` Include the best time for: ${profile.outdoorActivity}.` : ""}`,
+    },
+  ];
   $("#messages").replaceChildren();
 
   setBusy(true);
+  showView("working");
   startProgress();
   const startedAt = performance.now();
   try {
     const result = await callAgent(showProgressEvent);
+    if (!result.plan) {
+      // e.g. an unknown city: stay on the form and show the agent's explanation instead of an empty dashboard.
+      state.messages = [];
+      showView("start");
+      formError.textContent = result.reply;
+      formError.hidden = false;
+      $("#city").focus();
+      return;
+    }
     state.messages.push({ role: "assistant", text: summariseForHistory(result) });
-    finishProgress(result, startedAt);
-    renderResult(result);
-    $("#chat").hidden = false;
-    $("#results-title").focus({ preventScroll: true });
-    $("#progress").scrollIntoView({ behavior: "smooth", block: "start" });
+    renderResult(result, ((performance.now() - startedAt) / 1000).toFixed(1));
+    selectTab($("#tab-plan"));
+    showView("dashboard");
+    $("#dash-title").focus({ preventScroll: true });
   } catch (error) {
     state.messages = [];
-    $("#progress").hidden = true;
-    errorBox.textContent = error.message;
-    errorBox.hidden = false;
+    showView("start");
+    formError.textContent = error.message;
+    formError.hidden = false;
   } finally {
     setBusy(false);
   }
+}
+
+// ---------------------------------------------------------------- Ask panel
+
+function addMessage(role, text) {
+  const node = el("p", { className: `msg msg-${role}` }, ...richText(text));
+  $("#messages").append(node);
+  node.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  return node;
 }
 
 async function sendFollowUp(text) {
@@ -563,12 +725,12 @@ async function sendFollowUp(text) {
   $("#messages").append(thinking);
   try {
     const result = await callAgent((event) => {
-      if (event.type === "step") thinking.textContent = `Thinking… ✓ ${event.step.label}`;
+      if (event.type === "step") thinking.textContent = `Thinking… ${event.step.label}`;
     });
     thinking.remove();
     addMessage("assistant", result.reply);
     state.messages.push({ role: "assistant", text: summariseForHistory(result) });
-    if (result.air || result.plan) renderResult(result);
+    if (result.plan) renderResult(result);
   } catch (error) {
     thinking.remove();
     state.messages.pop();
@@ -579,14 +741,30 @@ async function sendFollowUp(text) {
   }
 }
 
+// ---------------------------------------------------------------- Init
+
 function init() {
   $("#profile-form").addEventListener("submit", handlePlanSubmit);
+  document.querySelectorAll(".pick").forEach((pick) => pick.setAttribute("aria-pressed", "false"));
+  document.querySelectorAll(".pick").forEach((pick) =>
+    pick.addEventListener("click", () => {
+      $("#city").value = pick.dataset.city ?? "";
+      document.querySelectorAll(".pick").forEach((p) => p.setAttribute("aria-pressed", String(p === pick)));
+      showFieldError(null);
+    }),
+  );
+  $("#city").addEventListener("input", () => document.querySelectorAll(".pick").forEach((p) => p.setAttribute("aria-pressed", "false")));
+  $("#new-plan").addEventListener("click", () => {
+    showView("start");
+    $("#city").focus();
+  });
   $("#chat-form").addEventListener("submit", (event) => {
     event.preventDefault();
     void sendFollowUp($("#chat-input").value);
   });
   document.querySelectorAll(".chip").forEach((chip) => chip.addEventListener("click", () => void sendFollowUp(chip.textContent ?? "")));
-  $("#air-card").hidden = true;
+  initTabs();
+  showView("start");
 }
 
 init();

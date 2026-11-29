@@ -110,14 +110,17 @@ function toContents(input: AgentInput): Content[] {
 function toAirCard(ctx: ToolContext): AirCard | null {
   const air = ctx.air;
   if (!air) return null;
+  // The full 48-hour forecast the agent searches, so every clean window it picks is visible.
   const hourly = air.hourly
-    .slice(0, 24)
+    .slice(0, 48)
     .filter((h): h is typeof h & { pm25: number } => h.pm25 != null)
     .map((h) => {
       const aqi = indiaAqi(h.pm25, h.pm10);
       return { time: h.time, pm25: Math.round(h.pm25), aqi: aqi.value, category: aqi.category };
     });
-  const avg = hourly.length ? hourly.reduce((s, h) => s + h.pm25, 0) / hourly.length : air.current.pm25;
+  // "Breathing this air for a day" uses the next 24 hours only.
+  const next24 = hourly.slice(0, 24);
+  const avg = next24.length ? next24.reduce((s, h) => s + h.pm25, 0) / next24.length : air.current.pm25;
   const place = ctx.place ? `${ctx.place.name}${ctx.place.region ? `, ${ctx.place.region}` : ""}` : null;
   return {
     place,

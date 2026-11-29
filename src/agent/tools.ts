@@ -24,6 +24,9 @@ export interface ToolDeps {
   fetchImpl?: FetchLike;
 }
 
+/** Switch a "today" search to the next 48 hours when that is more than 20% cleaner. */
+const LOOK_AHEAD_THRESHOLD = 1.2;
+
 const latitude = z.number().min(-90).max(90);
 const longitude = z.number().min(-180).max(180);
 
@@ -210,15 +213,27 @@ export function createToolHandlers(deps: ToolDeps): Record<ToolName, Handler> {
       const args = schemas.find_clean_windows.parse(raw);
       const air = await getAirQuality(args.latitude, args.longitude, deps.timeoutMs, deps.fetchImpl);
       ctx.air ??= air;
-      const result = findCleanWindows(hoursForDay(air, args.day), air.current.pm25, {
+      const options = {
         durationHours: args.duration_hours,
         earliestHour: args.earliest_hour,
         latestHour: Math.max(args.latest_hour, args.earliest_hour + args.duration_hours),
         count: 2,
         intensity: args.intensity,
-      });
+      };
+      let result = findCleanWindows(hoursForDay(air, args.day), air.current.pm25, options);
+      let note: string | undefined;
+      // Late in the day "today" may only offer dirty hours; look ahead when tomorrow is clearly cleaner.
+      if (args.day === "today") {
+        const ahead = findCleanWindows(air.hourly, air.current.pm25, options);
+        const todayBest = result.best[0]?.avgPm25 ?? Number.POSITIVE_INFINITY;
+        const aheadBest = ahead.best[0]?.avgPm25 ?? Number.POSITIVE_INFINITY;
+        if (todayBest > aheadBest * LOOK_AHEAD_THRESHOLD) {
+          result = ahead;
+          note = "Little clean air is left today, so these windows look ahead to tomorrow.";
+        }
+      }
       ctx.windows.push({ activity: args.activity, durationHours: args.duration_hours, intensity: args.intensity, ...result });
-      return { activity: args.activity, current_pm25: air.current.pm25, ...result };
+      return { activity: args.activity, current_pm25: air.current.pm25, ...(note ? { note } : {}), ...result };
     },
 
     async estimate_impact(raw, ctx) {

@@ -19,6 +19,19 @@ describe("findCleanWindows", () => {
     expect(result.worst?.avgPm25).toBe(260);
   });
 
+  it("prefers a sooner window when it is nearly as clean as a later one", () => {
+    // Day 2's afternoon is 5% cleaner than day 1's — not worth waiting an extra day for.
+    const twoDays = [...diurnalPm25(24), ...diurnalPm25(24).map((v) => (v < 100 ? Math.round(v * 0.95) : v))];
+    const result = findCleanWindows(hourly(twoDays), 260, defaults);
+    expect(result.best[0]!.start).toBe("2026-11-29T13:00");
+  });
+
+  it("still waits for a much cleaner window", () => {
+    const twoDays = [...diurnalPm25(24), ...diurnalPm25(24).map((v) => (v < 100 ? Math.round(v * 0.5) : v))];
+    const result = findCleanWindows(hourly(twoDays), 260, defaults);
+    expect(result.best[0]!.start).toBe("2026-11-30T13:00");
+  });
+
   it("returns non-overlapping windows", () => {
     const result = findCleanWindows(hourly(diurnalPm25(24)), 260, defaults);
     const [first, second] = result.best;

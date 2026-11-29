@@ -6,173 +6,248 @@
     <title>BreatheWise — clean-air planner for smog season</title>
     <meta
       name="description"
-      content="BreatheWise is a Gemini-powered agent that helps families get through winter smog with live air data, the cleanest hours of the day, indoor air hacks and sustainable swaps — with the impact of every choice explained."
+      content="BreatheWise is a Gemini-powered agent that helps families get through winter smog: live India AQI, the cleanest hours of the day, a daily smog-dose budget, indoor air hacks and sustainable swaps — with the impact of every choice explained."
     />
-    <meta name="theme-color" content="#0f766e" />
+    <meta name="theme-color" content="#22304a" />
     <link rel="icon" href="favicon.svg" type="image/svg+xml" />
-    <link rel="stylesheet" href="styles.css?v=1.3.0" />
-    <script type="module" src="app.js?v=1.3.0"></script>
+    <link rel="stylesheet" href="styles.css?v=2.2.1" />
+    <script type="module" src="app.js?v=2.2.1"></script>
   </head>
   <body>
     <a class="skip-link" href="#main">Skip to main content</a>
 
-    <header class="site-header">
-      <div class="wrap header-inner">
+    <header class="topbar">
+      <div class="wrap topbar-inner">
         <a class="brand" href="/" aria-label="BreatheWise home">
           <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true" focusable="false">
-            <circle cx="16" cy="16" r="15" fill="currentColor" opacity="0.15" />
+            <circle cx="16" cy="16" r="15" fill="currentColor" opacity="0.18" />
             <path d="M6 13c4 0 6-3 10-3s5 3 10 3M6 19c4 0 6-3 10-3s5 3 10 3M9 25c3 0 5-2 7-2s4 2 7 2" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" />
           </svg>
           <span>BreatheWise</span>
         </a>
-        <p class="tagline">Not just how bad the air is — what your family should do about it, hour by hour.</p>
+        <nav class="stepper" aria-label="Progress">
+          <ol>
+            <li id="step-1" aria-current="step"><span class="step-dot" aria-hidden="true">1</span><span class="step-label">Your home</span></li>
+            <li id="step-2"><span class="step-dot" aria-hidden="true">2</span><span class="step-label">Agent plans</span></li>
+            <li id="step-3"><span class="step-dot" aria-hidden="true">3</span><span class="step-label">Your day</span></li>
+          </ol>
+        </nav>
+        <div class="topbar-end">
+          <div id="summary-chip" class="summary-chip" hidden></div>
+          <button type="button" id="new-plan" class="btn btn-ghost" hidden>New plan</button>
+        </div>
       </div>
     </header>
 
-    <main id="main" class="wrap" tabindex="-1">
-      <section class="card intro" aria-labelledby="form-title">
-        <h1 id="form-title">Plan your family's clean-air day</h1>
-        <p class="lede">
-          Tell us about your household. Our AI agent checks live air quality for your city, finds the cleanest hours in the forecast and
-          builds a plan — with the impact of every choice on your lungs and on the city's air.
-        </p>
-
-        <form id="profile-form" class="profile-form" novalidate>
-          <div class="field">
-            <label for="city">City or town <span class="req" aria-hidden="true">*</span></label>
-            <input id="city" name="city" type="text" required minlength="2" maxlength="80" autocomplete="address-level2" placeholder="e.g. Noida, Lucknow, Kolkata" aria-describedby="city-hint" />
-            <p id="city-hint" class="hint">Works for any Indian city or town.</p>
+    <main id="main" tabindex="-1">
+      <!-- Step 1: landing + household form -->
+      <section id="view-start" class="view view-start" aria-labelledby="start-title">
+        <div class="wrap start-grid">
+          <div class="pitch">
+            <h1 id="start-title">Know when the air is cleanest, hour by hour.</h1>
+            <p class="lede">
+              An AI agent reads live air quality and the 48-hour forecast for your city, then plans your family's day around the cleanest hours — and shows how much smog each choice saves your lungs.
+            </p>
+            <figure class="sample-ribbon" aria-labelledby="sample-caption">
+              <div class="ribbon ribbon-sample" aria-hidden="true">
+                <span class="cell cat-severe"></span><span class="cell cat-severe"></span><span class="cell cat-very-poor"></span><span class="cell cat-very-poor"></span>
+                <span class="cell cat-very-poor"></span><span class="cell cat-very-poor"></span><span class="cell cat-very-poor"></span><span class="cell cat-very-poor"></span>
+                <span class="cell cat-very-poor"></span><span class="cell cat-poor"></span><span class="cell cat-poor"></span><span class="cell cat-moderate"></span>
+                <span class="cell cat-moderate"></span><span class="cell cat-moderate best"></span><span class="cell cat-moderate best"></span><span class="cell cat-moderate"></span>
+                <span class="cell cat-poor"></span><span class="cell cat-very-poor"></span><span class="cell cat-very-poor"></span><span class="cell cat-severe"></span>
+                <span class="cell cat-severe"></span><span class="cell cat-severe"></span><span class="cell cat-severe"></span><span class="cell cat-severe"></span>
+              </div>
+              <div class="ribbon-axis" aria-hidden="true"><span>12 AM</span><span>6 AM</span><span>12 PM</span><span>6 PM</span><span>11 PM</span></div>
+              <figcaption id="sample-caption">Example winter day in Delhi: the air is worst at night and cleanest around 1–3 PM (outlined).</figcaption>
+            </figure>
+            <ul class="proof">
+              <li><strong>Live India AQI</strong> on the CPCB scale</li>
+              <li><strong>Cleanest hours</strong> to go out or open windows</li>
+              <li><strong>Daily smog dose</strong>: usual day vs. your plan</li>
+            </ul>
           </div>
 
-          <fieldset class="field">
-            <legend>Who lives with you?</legend>
-            <div class="checks">
-              <label class="check"><input type="checkbox" name="members" value="young_children" /> Children under 5</label>
-              <label class="check"><input type="checkbox" name="members" value="school_children" /> School-age children</label>
-              <label class="check"><input type="checkbox" name="members" value="elderly" /> Older adults (60+)</label>
-              <label class="check"><input type="checkbox" name="members" value="asthma_or_copd" /> Asthma or COPD</label>
-              <label class="check"><input type="checkbox" name="members" value="heart_condition" /> Heart condition</label>
-              <label class="check"><input type="checkbox" name="members" value="pregnant" /> Pregnancy</label>
-            </div>
-          </fieldset>
+          <form id="profile-form" class="form-card" novalidate aria-labelledby="form-title">
+            <h2 id="form-title">Tell us about your home</h2>
 
-          <div class="grid-2">
             <div class="field">
-              <label for="commuteMode">Daily commute</label>
-              <select id="commuteMode" name="commuteMode">
-                <option value="work_from_home">Work / study from home</option>
-                <option value="two_wheeler">Two-wheeler</option>
-                <option value="car">Car</option>
-                <option value="auto_rickshaw">Auto-rickshaw</option>
-                <option value="bus">Bus</option>
-                <option value="metro">Metro</option>
-                <option value="cycle">Cycle</option>
-                <option value="walk">Walk</option>
-              </select>
+              <label for="city">City or town</label>
+              <input id="city" name="city" type="text" required minlength="2" maxlength="80" autocomplete="address-level2" placeholder="e.g. Noida" aria-describedby="city-hint city-error" />
+              <div class="city-picks" role="group" aria-label="Quick pick a city">
+                <button type="button" class="pick" data-city="Delhi">Delhi</button>
+                <button type="button" class="pick" data-city="Noida">Noida</button>
+                <button type="button" class="pick" data-city="Lucknow">Lucknow</button>
+                <button type="button" class="pick" data-city="Kolkata">Kolkata</button>
+                <button type="button" class="pick" data-city="Mumbai">Mumbai</button>
+              </div>
+              <p id="city-hint" class="hint">Any Indian city or town works.</p>
+              <p id="city-error" class="field-error" role="alert" hidden></p>
             </div>
-            <div class="field">
-              <label for="commuteKm">One-way distance (km)</label>
-              <input id="commuteKm" name="commuteKm" type="number" inputmode="decimal" min="0" max="100" step="0.5" placeholder="e.g. 12" />
-            </div>
-            <div class="field">
-              <label for="cookingFuel">Cooking fuel</label>
-              <select id="cookingFuel" name="cookingFuel">
-                <option value="lpg">LPG cylinder</option>
-                <option value="png">Piped gas (PNG)</option>
-                <option value="induction">Induction / electric</option>
-                <option value="biomass">Wood, coal or dung cakes</option>
-                <option value="kerosene">Kerosene</option>
-              </select>
-            </div>
-            <div class="field">
-              <label for="language">Reply language</label>
-              <select id="language" name="language">
-                <option value="English">English</option>
-                <option value="Hindi">हिन्दी (Hindi)</option>
-                <option value="Bengali">বাংলা (Bengali)</option>
-                <option value="Marathi">मराठी (Marathi)</option>
-                <option value="Tamil">தமிழ் (Tamil)</option>
-                <option value="Telugu">తెలుగు (Telugu)</option>
-                <option value="Kannada">ಕನ್ನಡ (Kannada)</option>
-                <option value="Gujarati">ગુજરાતી (Gujarati)</option>
-                <option value="Punjabi">ਪੰਜਾਬੀ (Punjabi)</option>
-              </select>
-            </div>
-          </div>
 
-          <div class="field">
-            <label for="outdoorActivity">Outdoor activity to plan <span class="optional">(optional)</span></label>
-            <input id="outdoorActivity" name="outdoorActivity" type="text" maxlength="80" placeholder="e.g. evening walk, kids' cricket, morning yoga" />
-          </div>
+            <fieldset class="field">
+              <legend>Who lives with you?</legend>
+              <div class="toggles">
+                <label class="toggle"><input type="checkbox" name="members" value="young_children" /><span>Children under 5</span></label>
+                <label class="toggle"><input type="checkbox" name="members" value="school_children" /><span>School-age children</span></label>
+                <label class="toggle"><input type="checkbox" name="members" value="elderly" /><span>Older adults</span></label>
+                <label class="toggle"><input type="checkbox" name="members" value="asthma_or_copd" /><span>Asthma or COPD</span></label>
+                <label class="toggle"><input type="checkbox" name="members" value="heart_condition" /><span>Heart condition</span></label>
+                <label class="toggle"><input type="checkbox" name="members" value="pregnant" /><span>Pregnancy</span></label>
+              </div>
+            </fieldset>
 
-          <label class="check purifier"><input type="checkbox" id="hasPurifier" name="hasPurifier" /> We have an air purifier at home</label>
+            <details class="more">
+              <summary>More details for a sharper plan <span class="hint">(optional)</span></summary>
+              <div class="more-grid">
+                <div class="field">
+                  <label for="commuteMode">Daily commute</label>
+                  <select id="commuteMode" name="commuteMode">
+                    <option value="work_from_home">Work or study from home</option>
+                    <option value="two_wheeler">Two-wheeler</option>
+                    <option value="car">Car</option>
+                    <option value="auto_rickshaw">Auto-rickshaw</option>
+                    <option value="bus">Bus</option>
+                    <option value="metro">Metro</option>
+                    <option value="cycle">Cycle</option>
+                    <option value="walk">Walk</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="commuteKm">One-way distance (km)</label>
+                  <input id="commuteKm" name="commuteKm" type="number" inputmode="decimal" min="0" max="100" step="0.5" placeholder="e.g. 12" />
+                </div>
+                <div class="field">
+                  <label for="cookingFuel">Cooking fuel</label>
+                  <select id="cookingFuel" name="cookingFuel">
+                    <option value="lpg">LPG cylinder</option>
+                    <option value="png">Piped gas (PNG)</option>
+                    <option value="induction">Induction or electric</option>
+                    <option value="biomass">Wood, coal or dung cakes</option>
+                    <option value="kerosene">Kerosene</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="language">Reply language</label>
+                  <select id="language" name="language">
+                    <option value="English">English</option>
+                    <option value="Hindi">हिन्दी (Hindi)</option>
+                    <option value="Bengali">বাংলা (Bengali)</option>
+                    <option value="Marathi">मराठी (Marathi)</option>
+                    <option value="Tamil">தமிழ் (Tamil)</option>
+                    <option value="Telugu">తెలుగు (Telugu)</option>
+                    <option value="Kannada">ಕನ್ನಡ (Kannada)</option>
+                    <option value="Gujarati">ગુજરાતી (Gujarati)</option>
+                    <option value="Punjabi">ਪੰਜਾਬੀ (Punjabi)</option>
+                  </select>
+                </div>
+                <div class="field span-2">
+                  <label for="outdoorActivity">An outdoor activity to time</label>
+                  <input id="outdoorActivity" name="outdoorActivity" type="text" maxlength="80" placeholder="e.g. evening walk, kids' cricket, morning yoga" />
+                </div>
+                <label class="toggle span-2"><input type="checkbox" id="hasPurifier" name="hasPurifier" /><span>We have an air purifier</span></label>
+              </div>
+            </details>
 
-          <div class="actions">
-            <button type="submit" class="btn btn-primary" id="submit-btn">Get my clean-air plan</button>
-          </div>
-          <p id="form-error" class="error" role="alert" hidden></p>
-        </form>
-      </section>
-
-      <section id="progress" class="card progress" aria-labelledby="progress-title" hidden>
-        <h2 id="progress-title">BreatheWise agent at work</h2>
-        <p id="progress-status" class="progress-status" role="status" aria-live="polite"></p>
-        <ol id="steps" class="steps"></ol>
-        <p id="model-used" class="hint"></p>
-      </section>
-
-      <section id="results" class="results" aria-labelledby="results-title" hidden>
-        <h2 id="results-title" class="visually-hidden" tabindex="-1">Your clean-air results</h2>
-
-        <article id="air-card" class="card air-card" aria-labelledby="air-title"></article>
-
-        <article class="card forecast-card" aria-labelledby="forecast-title">
-          <h3 id="forecast-title">Next 24 hours</h3>
-          <p class="hint">Hourly PM2.5 forecast, coloured by India AQI category. Outlined bars mark the cleanest windows found by the agent.</p>
-          <div id="forecast-bars" class="bars"></div>
-          <div class="legend" aria-hidden="true">
-            <span class="lg cat-good">Good</span><span class="lg cat-satisfactory">Satisfactory</span><span class="lg cat-moderate">Moderate</span>
-            <span class="lg cat-poor">Poor</span><span class="lg cat-very-poor">Very Poor</span><span class="lg cat-severe">Severe</span>
-          </div>
-          <details>
-            <summary>View forecast as a table</summary>
-            <div class="table-scroll">
-              <table id="forecast-table">
-                <caption class="visually-hidden">Hourly PM2.5 forecast</caption>
-                <thead>
-                  <tr><th scope="col">Time</th><th scope="col">PM2.5 (µg/m³)</th><th scope="col">India AQI</th><th scope="col">Category</th></tr>
-                </thead>
-                <tbody></tbody>
-              </table>
-            </div>
-          </details>
-        </article>
-
-        <article id="plan-card" class="card plan-card" aria-labelledby="plan-title" hidden></article>
-      </section>
-
-      <section id="chat" class="card chat" aria-labelledby="chat-title" hidden>
-        <h2 id="chat-title">Ask a follow-up</h2>
-        <div class="chips" role="group" aria-label="Suggested questions">
-          <button type="button" class="chip">Can I go for a run tomorrow at 6 AM?</button>
-          <button type="button" class="chip">Is it safe to open the windows now?</button>
-          <button type="button" class="chip">Which mask should my kids wear to school?</button>
-          <button type="button" class="chip">Explain the plan in Hindi</button>
+            <button type="submit" class="btn btn-primary btn-block" id="submit-btn">Build my clean-air plan</button>
+            <p class="hint reassure">Free, no sign-up. Your plan is ready in about 10–30 seconds.</p>
+            <p id="form-error" class="field-error" role="alert" hidden></p>
+          </form>
         </div>
-        <div id="messages" class="messages" aria-live="polite" aria-relevant="additions"></div>
-        <form id="chat-form" class="chat-form">
-          <label for="chat-input" class="visually-hidden">Your question</label>
-          <input id="chat-input" type="text" maxlength="500" autocomplete="off" placeholder="Ask about timings, masks, purifiers, commute…" required />
-          <button type="submit" class="btn btn-primary" id="chat-send">Ask</button>
-        </form>
+      </section>
+
+      <!-- Step 2: the agent at work -->
+      <section id="view-working" class="view view-working" aria-labelledby="working-title" hidden>
+        <div class="wrap narrow">
+          <div class="working-card">
+            <h2 id="working-title">Planning your day</h2>
+            <p id="progress-status" class="progress-status" role="status" aria-live="polite">Gemini is deciding which data it needs…</p>
+            <div class="progress" aria-hidden="true"><div id="progress-bar" class="progress-bar"></div></div>
+            <ol class="stages" aria-label="What the agent is doing">
+              <li data-stage="find_location"><span class="stage-mark" aria-hidden="true"></span><span><strong>Find your city</strong><span class="stage-detail">Locating it on the map</span></span></li>
+              <li data-stage="get_air_quality"><span class="stage-mark" aria-hidden="true"></span><span><strong>Read live air and the 48-hour forecast</strong><span class="stage-detail">PM2.5, PM10, NO₂ and India AQI</span></span></li>
+              <li data-stage="find_clean_windows"><span class="stage-mark" aria-hidden="true"></span><span><strong>Find the cleanest hours</strong><span class="stage-detail">For outdoor time and airing your home</span></span></li>
+              <li data-stage="estimate_impact"><span class="stage-mark" aria-hidden="true"></span><span><strong>Measure the impact of each choice</strong><span class="stage-detail">Your lungs and the city's air</span></span></li>
+              <li data-stage="show_plan"><span class="stage-mark" aria-hidden="true"></span><span><strong>Write your family's plan</strong><span class="stage-detail">Routine, home fixes and swaps</span></span></li>
+            </ol>
+            <ol id="live-steps" class="steps visually-hidden"></ol>
+          </div>
+        </div>
+      </section>
+
+      <!-- Step 3: results dashboard -->
+      <section id="view-dashboard" class="view view-dashboard" aria-labelledby="dash-title" hidden>
+        <div class="wrap">
+          <div id="air-summary" class="air-summary"></div>
+
+          <section class="ribbon-card" aria-labelledby="ribbon-title">
+            <div class="ribbon-head">
+              <h3 id="ribbon-title">Next 48 hours</h3>
+              <p class="hint">One block per hour, coloured by India AQI. Outlined blocks are the cleanest windows the agent picked.</p>
+            </div>
+            <div id="day-ribbon" class="ribbon ribbon-live"></div>
+            <div id="ribbon-axis" class="ribbon-axis" aria-hidden="true"></div>
+            <div class="legend" aria-hidden="true">
+              <span class="lg cat-good">Good</span><span class="lg cat-satisfactory">Satisfactory</span><span class="lg cat-moderate">Moderate</span>
+              <span class="lg cat-poor">Poor</span><span class="lg cat-very-poor">Very poor</span><span class="lg cat-severe">Severe</span>
+            </div>
+            <h4 class="windows-title">Cleanest windows the agent picked</h4>
+            <ul id="ribbon-windows" class="window-list"></ul>
+            <details class="table-details">
+              <summary>View the hourly forecast as a table</summary>
+              <div class="table-scroll">
+                <table id="forecast-table">
+                  <caption class="visually-hidden">Hourly PM2.5 forecast</caption>
+                  <thead>
+                    <tr><th scope="col">Time</th><th scope="col">PM2.5 (µg/m³)</th><th scope="col">India AQI</th><th scope="col">Category</th></tr>
+                  </thead>
+                  <tbody></tbody>
+                </table>
+              </div>
+            </details>
+          </section>
+
+          <div class="dash-grid">
+            <section class="plan-area" aria-labelledby="dash-title">
+              <h2 id="dash-title" class="plan-headline" tabindex="-1"></h2>
+              <div class="tabs" role="tablist" aria-label="Your plan">
+                <button type="button" role="tab" id="tab-plan" aria-controls="panel-plan" aria-selected="true">Today's plan</button>
+                <button type="button" role="tab" id="tab-dose" aria-controls="panel-dose" aria-selected="false" tabindex="-1">Smog dose</button>
+                <button type="button" role="tab" id="tab-home" aria-controls="panel-home" aria-selected="false" tabindex="-1">Home &amp; swaps</button>
+                <button type="button" role="tab" id="tab-share" aria-controls="panel-share" aria-selected="false" tabindex="-1">Share</button>
+                <button type="button" role="tab" id="tab-how" aria-controls="panel-how" aria-selected="false" tabindex="-1">How it worked</button>
+              </div>
+              <div id="panel-plan" class="panel" role="tabpanel" aria-labelledby="tab-plan" tabindex="0"></div>
+              <div id="panel-dose" class="panel" role="tabpanel" aria-labelledby="tab-dose" tabindex="0" hidden></div>
+              <div id="panel-home" class="panel" role="tabpanel" aria-labelledby="tab-home" tabindex="0" hidden></div>
+              <div id="panel-share" class="panel" role="tabpanel" aria-labelledby="tab-share" tabindex="0" hidden></div>
+              <div id="panel-how" class="panel" role="tabpanel" aria-labelledby="tab-how" tabindex="0" hidden></div>
+            </section>
+
+            <aside class="ask" aria-labelledby="ask-title">
+              <h2 id="ask-title">Ask about your day</h2>
+              <div class="chips" role="group" aria-label="Suggested questions">
+                <button type="button" class="chip">Can I go for a run tomorrow at 6 AM?</button>
+                <button type="button" class="chip">Is it safe to open the windows now?</button>
+                <button type="button" class="chip">Which mask should my kids wear?</button>
+                <button type="button" class="chip">Explain the plan in Hindi</button>
+              </div>
+              <div id="messages" class="messages" aria-live="polite" aria-relevant="additions"></div>
+              <form id="chat-form" class="chat-form">
+                <label for="chat-input" class="visually-hidden">Your question</label>
+                <input id="chat-input" type="text" maxlength="500" autocomplete="off" placeholder="Ask about timings, masks, purifiers…" required />
+                <button type="submit" class="btn btn-primary" id="chat-send">Ask</button>
+              </form>
+            </aside>
+          </div>
+        </div>
       </section>
     </main>
 
     <footer class="site-footer">
       <div class="wrap">
         <p>
-          Air data: <a href="https://open-meteo.com/en/docs/air-quality-api" rel="noopener noreferrer">Open-Meteo Air Quality API</a> (Copernicus CAMS forecast).
-          India AQI is computed from PM2.5/PM10 using CPCB breakpoints on hourly values, so it is indicative. Reasoning by Google Gemini.
+          Air data from the <a href="https://open-meteo.com/en/docs/air-quality-api" rel="noopener noreferrer">Open-Meteo Air Quality API</a> (Copernicus CAMS forecast). India AQI is
+          computed from PM2.5 and PM10 with CPCB breakpoints on hourly values, so it is indicative. Planning by Google Gemini.
         </p>
         <p>BreatheWise gives general guidance, not medical advice. If you have trouble breathing or chest pain, call <strong>112</strong>.</p>
       </div>

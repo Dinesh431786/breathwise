@@ -33,6 +33,8 @@ export interface CleanWindowResult {
 }
 
 const HOUR_MS = 60 * 60 * 1000;
+/** A window up to 10% dirtier than the cleanest is preferred if it comes sooner. */
+const SOONER_TOLERANCE = 0.1;
 
 /** Parse a local "YYYY-MM-DDTHH:mm" stamp as if it were UTC so arithmetic never shifts with server time zones. */
 function toEpoch(localTime: string): number {
@@ -93,8 +95,14 @@ export function findCleanWindows(
   }
 
   const ascending = [...candidates].sort((a, b) => a.avgPm25 - b.avgPm25 || a.start.localeCompare(b.start));
+  // Sooner beats marginally cleaner: a family can act on today or tomorrow, not the day after.
+  const cleanestAvg = ascending[0]?.avgPm25 ?? 0;
+  const nearlyAsClean = ascending.filter((w) => w.avgPm25 <= cleanestAvg * (1 + SOONER_TOLERANCE));
+  const soonest = nearlyAsClean.sort((a, b) => a.start.localeCompare(b.start))[0];
+  const ordered = soonest ? [soonest, ...ascending.filter((w) => w !== soonest)] : ascending;
+
   const best: TimeWindow[] = [];
-  for (const window of ascending) {
+  for (const window of ordered) {
     if (best.length >= count) break;
     const overlaps = best.some((b) => window.start < b.end && b.start < window.end);
     if (!overlaps) best.push(window);

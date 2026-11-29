@@ -72,7 +72,7 @@ describe("AirQualityAgent", () => {
     expect(result.reply).toBe("Here is your plan.");
     expect(result.plan?.risk_level).toBe("very_high");
     expect(result.air).toMatchObject({ place: "Mumbai, Maharashtra", pm25: 260 });
-    expect(result.air?.hourly.length).toBe(24);
+    expect(result.air?.hourly.length).toBe(48);
     expect(result.windows[0]?.activity).toBe("evening walk");
     expect(result.steps.map((s) => s.tool)).toEqual(["find_location", "get_air_quality", "find_clean_windows", "show_plan"]);
     expect(result.steps.every((s) => s.ok)).toBe(true);
