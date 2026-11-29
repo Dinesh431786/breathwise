@@ -692,6 +692,14 @@ async function handlePlanSubmit(event) {
     }
     state.messages.push({ role: "assistant", text: summariseForHistory(result) });
     renderResult(result, ((performance.now() - startedAt) / 1000).toFixed(1));
+    // Empty state as an invitation: the assistant opens the conversation.
+    $("#messages").replaceChildren(
+      el(
+        "div",
+        { className: "msg msg-intro" },
+        el("p", {}, `I've planned your day for ${profile.city}. Ask me anything — when to step out, masks, purifiers or your commute — and I'll check the live forecast before answering.`),
+      ),
+    );
     selectTab($("#tab-plan"));
     showView("dashboard");
     $("#dash-title").focus({ preventScroll: true });
@@ -710,8 +718,14 @@ async function handlePlanSubmit(event) {
 function addMessage(role, text, chart = null) {
   // Chart first, then the words: the picture answers "when" at a glance.
   const node = el("div", { className: `msg msg-${role}` }, chart, el("p", {}, ...richText(text)));
-  $("#messages").append(node);
-  node.scrollIntoView({ behavior: "smooth", block: role === "assistant" ? "start" : "nearest" });
+  const box = $("#messages");
+  box.append(node);
+  // Scroll only the conversation (never the page): answers align to their start, questions to the end.
+  if (box.scrollHeight > box.clientHeight) {
+    box.scrollTo({ top: role === "assistant" ? node.offsetTop - 4 : box.scrollHeight, behavior: "smooth" });
+  } else {
+    node.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  }
   return node;
 }
 
@@ -721,7 +735,8 @@ function addMessage(role, text, chart = null) {
  */
 function answerChart(result) {
   const air = result.air;
-  const window = result.windows?.find((w) => w.best?.length);
+  // The agent may refine its search; the last window found is the one the answer cites.
+  const window = [...(result.windows ?? [])].reverse().find((w) => w.best?.length);
   if (!air?.hourly?.length || !window) return null;
   const best = window.best[0];
   const referenceDate = air.observedAt.slice(0, 10);
