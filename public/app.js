@@ -707,11 +707,42 @@ async function handlePlanSubmit(event) {
 
 // ---------------------------------------------------------------- Ask panel
 
-function addMessage(role, text) {
-  const node = el("p", { className: `msg msg-${role}` }, ...richText(text));
+function addMessage(role, text, chart = null) {
+  // Chart first, then the words: the picture answers "when" at a glance.
+  const node = el("div", { className: `msg msg-${role}` }, chart, el("p", {}, ...richText(text)));
   $("#messages").append(node);
-  node.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  node.scrollIntoView({ behavior: "smooth", block: role === "assistant" ? "start" : "nearest" });
   return node;
+}
+
+/**
+ * Answers about timing come with a picture: a mini 48-hour ribbon with the window the
+ * agent found for this question outlined, so the answer is visible at a glance.
+ */
+function answerChart(result) {
+  const air = result.air;
+  const window = result.windows?.find((w) => w.best?.length);
+  if (!air?.hourly?.length || !window) return null;
+  const best = window.best[0];
+  const referenceDate = air.observedAt.slice(0, 10);
+  const start = Date.parse(`${best.start}:00Z`);
+  const end = Date.parse(`${best.end}:00Z`);
+  const hours = air.hourly.slice(0, 48);
+
+  const ribbon = el("div", { className: "ribbon ribbon-mini", "aria-hidden": "true" });
+  ribbon.style.gridTemplateColumns = `repeat(${hours.length}, minmax(0, 1fr))`;
+  for (const hour of hours) {
+    const t = Date.parse(`${hour.time.slice(0, 16)}:00Z`);
+    ribbon.append(el("span", { className: `cell ${categoryClass(hour.category)}${t >= start && t < end ? " best" : ""}` }));
+  }
+  const label = `${window.activity}: ${formatWindow(best, referenceDate)} · ${best.category}, PM2.5 ${best.avgPm25}`;
+  return el(
+    "figure",
+    { className: "msg-chart", role: "img", "aria-label": `Next ${hours.length} hours of air; best window for ${label}` },
+    ribbon,
+    el("div", { className: "ribbon-axis", "aria-hidden": "true" }, el("span", {}, "Now"), el("span", {}, `+${hours.length} h`)),
+    el("figcaption", {}, el("span", { className: `window-time ${categoryClass(best.category)}` }, formatWindow(best, referenceDate)), ` ${window.activity}`),
+  );
 }
 
 async function sendFollowUp(text) {
@@ -728,7 +759,7 @@ async function sendFollowUp(text) {
       if (event.type === "step") thinking.textContent = `Thinking… ${event.step.label}`;
     });
     thinking.remove();
-    addMessage("assistant", result.reply);
+    addMessage("assistant", result.reply, answerChart(result));
     state.messages.push({ role: "assistant", text: summariseForHistory(result) });
     if (result.plan) renderResult(result);
   } catch (error) {

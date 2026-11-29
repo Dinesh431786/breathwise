@@ -8,6 +8,8 @@ BreatheWise is a **GenAI agent built on Google Gemini** that helps families and 
 
 **🎬 Demo video:** [demo/breathewise-demo.mp4](demo/breathewise-demo.mp4) (narrated walkthrough of the live app)
 
+![BreatheWise dashboard: answer-first best time to step out, live India AQI, 48-hour ribbon, tabbed plan and Ask panel](docs/dashboard.png)
+
 **PromptWars Virtual · Challenge 6 — Urban Air Quality Assistant** · `#BuildwithAI` `#PromptWarsVirtual` `#Challenge6`
 
 ---
@@ -107,7 +109,7 @@ Numbers are rounded, indicative estimates — and the app says so.
 **Accessibility** (WCAG 2.2 AA-minded)
 - Semantic landmarks, skip link, labelled form controls, fieldset/legend, visible focus styles, 44 px targets.
 - WAI-ARIA tabs pattern (arrow keys, Home/End) for the plan; a stepper with `aria-current="step"`.
-- AQI conveyed by text as well as colour; the 24-hour ribbon has a text summary and a full data table.
+- AQI conveyed by text as well as colour; the 48-hour ribbon has a text summary and a full data table.
 - `aria-live` progress and chat updates, `prefers-reduced-motion` and dark-mode support, responsive down to 320 px.
 
 **UX design** — a three-step flow (*Your home → Agent plans → Your day*) built on established UX laws:
