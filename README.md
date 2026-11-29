@@ -6,7 +6,7 @@ BreatheWise is a **GenAI agent built on Google Gemini** that helps families and 
 
 **🔗 Live app: https://breathewise-virid.vercel.app**
 
-**🎬 Demo video:** [demo/breathewise-demo.mp4](demo/breathewise-demo.mp4) (narrated walkthrough of the live app)
+**🎬 Demo video:** [Watch on YouTube](https://youtu.be/Q9RLf_dUsfI) · [demo/breathewise-demo.mp4](demo/breathewise-demo.mp4) (3 min narrated walkthrough of the live app)
 
 ![BreatheWise dashboard: answer-first best time to step out, live India AQI, 48-hour ribbon, tabbed plan and Ask panel](docs/dashboard.png)
 
