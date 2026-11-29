@@ -29,10 +29,15 @@ export function extractText(content: Content | undefined): string {
     .trim();
 }
 
+const THINKING_LEVELS: Partial<Record<string, ThinkingLevel>> = {
+  LOW: ThinkingLevel.LOW,
+  MEDIUM: ThinkingLevel.MEDIUM,
+  HIGH: ThinkingLevel.HIGH,
+};
+
+/** Reads GEMINI_THINKING_LEVEL ("low" | "medium" | "high", any case); anything else means LOW. */
 export function parseThinkingLevel(value: string | undefined): ThinkingLevel {
-  const normalised = value?.trim().toUpperCase();
-  const allowed = [ThinkingLevel.LOW, ThinkingLevel.MEDIUM, ThinkingLevel.HIGH] as string[];
-  return normalised && allowed.includes(normalised) ? (normalised as ThinkingLevel) : ThinkingLevel.LOW;
+  return THINKING_LEVELS[value?.trim().toUpperCase() ?? ""] ?? ThinkingLevel.LOW;
 }
 
 /**

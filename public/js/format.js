@@ -1,10 +1,12 @@
 /** Pure formatting and labelling helpers (no DOM), shared by every view and unit-tested. */
 
+/** @type {Readonly<Record<string, string>>} */
 export const MODEL_NAMES = {
   "gemini-4-hydrogen": "Gemini 4 Hydrogen",
   "gemini-3.5-flash-lite": "Gemini 3.5 Flash-Lite",
 };
 
+/** @type {Readonly<Record<string, string>>} */
 export const RISK_LABELS = {
   low: "Low risk today",
   moderate: "Moderate risk today",
@@ -13,6 +15,7 @@ export const RISK_LABELS = {
   severe: "Severe risk today",
 };
 
+/** @type {Readonly<Record<string, string>>} */
 export const RISK_CLASS = {
   low: "cat-good",
   moderate: "cat-moderate",
@@ -27,13 +30,22 @@ export const CLEAN_CATEGORIES = ["Good", "Satisfactory", "Moderate"];
 /** @param {string} id */
 export const modelName = (id) => MODEL_NAMES[id] ?? id;
 
-/** "Very Poor" → "cat-very-poor" (CSS class for an India AQI category). @param {string} category */
-export const categoryClass = (category) => `cat-${String(category).toLowerCase().replace(/\s+/g, "-")}`;
+/**
+ * "Very Poor" → "cat-very-poor" (CSS class for an India AQI category).
+ * @param {string} category
+ */
+export const categoryClass = (category) => `cat-${category.toLowerCase().replace(/\s+/g, "-")}`;
 
-/** Indian digit grouping: 12345 → "12,345". @param {number} n */
-export const formatNumber = (n) => Number(n).toLocaleString("en-IN");
+/**
+ * Indian digit grouping: 12345 → "12,345".
+ * @param {number} n
+ */
+export const formatNumber = (n) => n.toLocaleString("en-IN");
 
-/** "2026-11-29T14:00" → "2 PM". @param {string} localTime */
+/**
+ * "2026-11-29T14:00" → "2 PM".
+ * @param {string} localTime
+ */
 export function formatHour(localTime) {
   const hour = Number.parseInt(localTime.slice(11, 13), 10);
   const h12 = hour % 12 === 0 ? 12 : hour % 12;
@@ -48,7 +60,8 @@ export function formatHour(localTime) {
 export function formatDay(localTime, referenceDate) {
   const date = localTime.slice(0, 10);
   if (date === referenceDate) return "";
-  return `${new Date(`${date}T12:00:00Z`).toLocaleDateString("en-IN", { weekday: "short", timeZone: "UTC" })} `;
+  const weekday = new Date(`${date}T12:00:00Z`).toLocaleDateString("en-IN", { weekday: "short", timeZone: "UTC" });
+  return `${weekday} `;
 }
 
 /**
@@ -61,18 +74,17 @@ export const formatWindow = (window, referenceDate) =>
 
 /**
  * The soonest of the best windows the agent found — the single most useful answer for a family.
- * @param {Array<{ best?: Array<{ start: string }> }> | undefined} windows
+ * @template {{ start: string }} W
+ * @param {ReadonlyArray<{ best: readonly W[] }> | undefined} windows
+ * @returns {W | undefined}
  */
 export function soonestWindow(windows) {
-  return (windows ?? [])
-    .map((w) => w.best?.[0])
-    .filter(Boolean)
-    .sort((a, b) => a.start.localeCompare(b.start))[0];
+  return (windows ?? []).flatMap((w) => w.best.slice(0, 1)).sort((a, b) => a.start.localeCompare(b.start))[0];
 }
 
 /**
  * Compact text of an agent turn, sent back as history so follow-up questions keep context.
- * @param {{ reply: string, plan?: { headline: string, routine: Array<{ time: string, action: string }> } | null }} result
+ * @param {{ reply: string, plan?: { headline: string, routine: { time: string, action: string }[] } | null }} result
  */
 export function summariseForHistory(result) {
   const parts = [result.reply];

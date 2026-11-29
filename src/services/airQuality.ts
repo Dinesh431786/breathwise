@@ -42,8 +42,8 @@ interface OpenMeteoAirResponse {
   };
   hourly?: {
     time: string[];
-    pm2_5: Array<number | null>;
-    pm10: Array<number | null>;
+    pm2_5: (number | null)[];
+    pm10: (number | null)[];
   };
 }
 
@@ -57,7 +57,7 @@ function cacheKey(lat: number, lon: number): string {
 
 export function parseAirResponse(data: OpenMeteoAirResponse): AirSnapshot {
   const current = data.current;
-  if (!current || current.pm2_5 == null) {
+  if (current?.pm2_5 == null) {
     throw new Error("Air quality data is not available for this location");
   }
   const currentHour = current.time.slice(0, 13);
@@ -91,7 +91,12 @@ export function parseAirResponse(data: OpenMeteoAirResponse): AirSnapshot {
 }
 
 /** Live air quality plus a 48-hour hourly forecast from the free Open-Meteo (CAMS) API. */
-export async function getAirQuality(latitude: number, longitude: number, timeoutMs: number, fetchImpl?: FetchLike): Promise<AirSnapshot> {
+export async function getAirQuality(
+  latitude: number,
+  longitude: number,
+  timeoutMs: number,
+  fetchImpl?: FetchLike,
+): Promise<AirSnapshot> {
   return cache.getOrLoad(cacheKey(latitude, longitude), async () => {
     const params = new URLSearchParams({
       latitude: latitude.toFixed(4),

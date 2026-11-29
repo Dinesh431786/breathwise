@@ -42,7 +42,10 @@ export type Plan = z.infer<typeof planSchema>;
 export const planJsonSchema = {
   type: "object",
   properties: {
-    headline: { type: "string", description: "One sentence summary of today's situation and the single most important advice." },
+    headline: {
+      type: "string",
+      description: "One sentence summary of today's situation and the single most important advice.",
+    },
     risk_level: {
       type: "string",
       enum: ["low", "moderate", "high", "very_high", "severe"],
@@ -90,7 +93,8 @@ export const planJsonSchema = {
     },
     community_message: {
       type: "string",
-      description: "A short, friendly message (under 600 characters) the user can forward to their housing society / RWA WhatsApp group.",
+      description:
+        "A short, friendly message (under 600 characters) the user can forward to their housing society / RWA WhatsApp group.",
     },
   },
   required: ["headline", "risk_level", "routine", "indoor_tips", "swaps", "community_message"],

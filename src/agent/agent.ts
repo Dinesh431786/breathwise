@@ -1,11 +1,18 @@
-import type { Content, Part } from "@google/genai";
+import { FunctionResponse, type Content, type Part } from "@google/genai";
 import { ZodError } from "zod";
 import type { DayExposureResult } from "../services/dayExposure.js";
 import type { ModelClient } from "./gemini.js";
 import type { Plan } from "./plan.js";
 import { buildSystemInstruction, describeProfile, type HouseholdProfile } from "./prompt.js";
 import { toAirCard, toDayExposure, type AirCard } from "./results.js";
-import { createToolHandlers, isToolName, stepLabel, toolDeclarations, type ToolContext, type ToolDeps } from "./tools.js";
+import {
+  createToolHandlers,
+  isToolName,
+  stepLabel,
+  toolDeclarations,
+  type ToolContext,
+  type ToolDeps,
+} from "./tools.js";
 
 export interface ChatTurn {
   role: "user" | "assistant";
@@ -54,7 +61,8 @@ export interface AgentOptions {
 }
 
 /** Live progress events, streamed to the UI while the agent works. */
-export type AgentEvent = { type: "model"; model: string; reason: "start" | "fallback" } | { type: "step"; step: AgentStep };
+export type AgentEvent =
+  { type: "model"; model: string; reason: "start" | "fallback" } | { type: "step"; step: AgentStep };
 
 export interface RunHooks {
   onEvent?: (event: AgentEvent) => void;
@@ -126,7 +134,9 @@ export class AirQualityAgent {
         if (model === this.options.primaryModel) {
           this.primaryCooldownUntil = now() + (this.options.primaryCooldownMs ?? 180_000);
         }
-        this.options.logger?.warn(`[agent] ${model} unavailable (${(error as { status?: number }).status ?? "timeout"}); trying ${next}`);
+        this.options.logger?.warn(
+          `[agent] ${model} unavailable (${(error as { status?: number }).status ?? "timeout"}); trying ${next}`,
+        );
       }
     }
     throw new Error("No model available");
@@ -142,7 +152,9 @@ export class AirQualityAgent {
     if (!fallbackModel || fallbackModel === primaryModel) return [primaryModel];
     const primaryCoolingDown = at < this.primaryCooldownUntil;
     const isFollowUp = input.messages.length > 1;
-    return primaryCoolingDown || (routeFollowUpsToFallback && isFollowUp) ? [fallbackModel, primaryModel] : [primaryModel, fallbackModel];
+    return primaryCoolingDown || (routeFollowUpsToFallback && isFollowUp)
+      ? [fallbackModel, primaryModel]
+      : [primaryModel, fallbackModel];
   }
 
   private async runWithModel(modelName: string, input: AgentInput, hooks: RunHooks): Promise<AgentResult> {
@@ -150,7 +162,8 @@ export class AirQualityAgent {
     const steps: AgentStep[] = [];
     const contents = toContents(input);
     const systemInstruction = buildSystemInstruction(input.language);
-    const timeoutMs = modelName === this.options.primaryModel ? this.options.primaryTurnTimeoutMs : this.options.fallbackTurnTimeoutMs;
+    const timeoutMs =
+      modelName === this.options.primaryModel ? this.options.primaryTurnTimeoutMs : this.options.fallbackTurnTimeoutMs;
     let lastText = "";
 
     for (let turn = 0; turn < this.options.maxSteps; turn++) {
@@ -177,7 +190,7 @@ export class AirQualityAgent {
       const executed = await Promise.all(
         response.functionCalls.map(async (call) => {
           const started = Date.now();
-          const args = (call.args ?? {}) as Record<string, unknown>;
+          const args = call.args ?? {};
           let output: Record<string, unknown>;
           let ok = true;
           try {
@@ -187,9 +200,19 @@ export class AirQualityAgent {
             ok = false;
             output = { error: describeToolError(error) };
           }
-          const step: AgentStep = { tool: call.name ?? "unknown", label: stepLabel(call.name ?? "", args), ok, ms: Date.now() - started };
+          const step: AgentStep = {
+            tool: call.name ?? "unknown",
+            label: stepLabel(call.name ?? "", args),
+            ok,
+            ms: Date.now() - started,
+          };
           hooks.onEvent?.({ type: "step", step });
-          const part: Part = { functionResponse: { id: call.id, name: call.name, response: output } };
+          const functionResponse = Object.assign(new FunctionResponse(), {
+            id: call.id,
+            name: call.name,
+            response: output,
+          });
+          const part: Part = { functionResponse };
           return { step, part };
         }),
       );
@@ -211,7 +234,8 @@ export class AirQualityAgent {
   }
 
   private finish(text: string, ctx: ToolContext, steps: AgentStep[], model: string, input: AgentInput): AgentResult {
-    const reply = text || ctx.plan?.headline || "Sorry, I couldn't come up with an answer. Please rephrase your question.";
+    const reply =
+      text || ctx.plan?.headline || "Sorry, I couldn't come up with an answer. Please rephrase your question.";
     return {
       reply,
       plan: ctx.plan ?? null,

@@ -12,7 +12,7 @@ export interface Place {
 }
 
 interface OpenMeteoGeocodeResponse {
-  results?: Array<{
+  results?: {
     name: string;
     latitude: number;
     longitude: number;
@@ -21,7 +21,7 @@ interface OpenMeteoGeocodeResponse {
     admin1?: string;
     timezone?: string;
     population?: number;
-  }>;
+  }[];
 }
 
 const GEOCODE_URL = "https://geocoding-api.open-meteo.com/v1/search";

@@ -66,7 +66,9 @@ describe("toDayExposure", () => {
         activity: "airing the home",
         durationHours: 1,
         intensity: "rest",
-        best: [{ start: "2026-11-29T14:00", end: "2026-11-29T15:00", avgPm25: 80, indiaAqi: 166, category: "Moderate" }],
+        best: [
+          { start: "2026-11-29T14:00", end: "2026-11-29T15:00", avgPm25: 80, indiaAqi: 166, category: "Moderate" },
+        ],
         worst: null,
         doseVsNow: null,
         ventilationAdvice: "",
@@ -75,7 +77,9 @@ describe("toDayExposure", () => {
         activity: "evening walk",
         durationHours: 1,
         intensity: "light",
-        best: [{ start: "2026-11-29T15:00", end: "2026-11-29T16:00", avgPm25: 80, indiaAqi: 166, category: "Moderate" }],
+        best: [
+          { start: "2026-11-29T15:00", end: "2026-11-29T16:00", avgPm25: 80, indiaAqi: 166, category: "Moderate" },
+        ],
         worst: null,
         doseVsNow: null,
         ventilationAdvice: "",
@@ -86,14 +90,26 @@ describe("toDayExposure", () => {
   });
 
   it("uses the profile, the chosen commute swap and the activity window (not the airing window)", () => {
-    const result = toDayExposure(baseCtx(), { city: "Noida", members: [], hasPurifier: false, commuteMode: "two_wheeler", commuteKm: 12 });
+    const result = toDayExposure(baseCtx(), {
+      city: "Noida",
+      members: [],
+      hasPurifier: false,
+      commuteMode: "two_wheeler",
+      commuteKm: 12,
+    });
     expect(result?.breakdown.map((b) => b.label)).toContain("Commute (Two-wheeler → Metro)");
     expect(result?.breakdown.map((b) => b.label)).toContain("Outdoor: evening walk");
     expect(result!.reductionPct).toBeGreaterThan(0);
   });
 
   it("ignores a swap that does not start from the household's own commute", () => {
-    const result = toDayExposure(baseCtx(), { city: "Noida", members: [], hasPurifier: false, commuteMode: "bus", commuteKm: 5 });
+    const result = toDayExposure(baseCtx(), {
+      city: "Noida",
+      members: [],
+      hasPurifier: false,
+      commuteMode: "bus",
+      commuteKm: 5,
+    });
     expect(result?.breakdown[0]!.label).toBe("Commute (Bus)");
   });
 

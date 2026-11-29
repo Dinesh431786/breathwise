@@ -49,12 +49,19 @@ function hourOf(localTime: string): number {
   return Number.parseInt(localTime.slice(11, 13), 10);
 }
 
+/** True when every hour has a PM2.5 value and the hours follow each other with no gaps. */
+function isUsableRun(readings: HourlyReading[]): boolean {
+  const startEpoch = toEpoch(readings[0]?.time ?? "");
+  return readings.every((r, j) => r.pm25 != null && toEpoch(r.time) === startEpoch + j * HOUR_MS);
+}
+
 function makeWindow(readings: HourlyReading[]): TimeWindow {
   const values = readings.map((r) => r.pm25 ?? 0);
   const avg = values.reduce((sum, v) => sum + v, 0) / values.length;
   const aqi = indiaAqi(avg);
-  const first = readings[0]!;
-  const last = readings[readings.length - 1]!;
+  const first = readings.at(0);
+  const last = readings.at(-1);
+  if (!first || !last) throw new RangeError("A time window needs at least one hourly reading");
   return {
     start: first.time.slice(0, 16),
     end: fromEpoch(toEpoch(last.time) + HOUR_MS),
@@ -67,7 +74,8 @@ function makeWindow(readings: HourlyReading[]): TimeWindow {
 function ventilationAdviceFor(bestPm25: number | undefined): string {
   if (bestPm25 === undefined) return "No forecast available — keep windows closed during visible haze.";
   if (bestPm25 <= 60) return "Air out the home for 15–20 minutes during the cleanest window.";
-  if (bestPm25 <= 120) return "Only a brief 5–10 minute cross-ventilation during the cleanest window; keep windows shut otherwise.";
+  if (bestPm25 <= 120)
+    return "Only a brief 5–10 minute cross-ventilation during the cleanest window; keep windows shut otherwise.";
   return "Keep windows closed all day; use kitchen/bathroom exhaust fans for fresh air instead.";
 }
 
@@ -75,16 +83,19 @@ function ventilationAdviceFor(bestPm25: number | undefined): string {
  * Finds the cleanest contiguous time windows in the hourly forecast — the core
  * "when should we go out / exercise / open windows" answer.
  */
-export function findCleanWindows(hourly: HourlyReading[], currentPm25: number, options: CleanWindowOptions): CleanWindowResult {
+export function findCleanWindows(
+  hourly: HourlyReading[],
+  currentPm25: number,
+  options: CleanWindowOptions,
+): CleanWindowResult {
   const { durationHours, earliestHour, latestHour, count, intensity } = options;
   const candidates: TimeWindow[] = [];
 
   for (let i = 0; i + durationHours <= hourly.length; i++) {
     const slice = hourly.slice(i, i + durationHours);
-    if (slice.some((r) => r.pm25 == null)) continue;
-    const contiguous = slice.every((r, j) => j === 0 || toEpoch(r.time) - toEpoch(slice[j - 1]!.time) === HOUR_MS);
-    if (!contiguous) continue;
-    const startHour = hourOf(slice[0]!.time);
+    const first = slice[0];
+    if (!first || !isUsableRun(slice)) continue;
+    const startHour = hourOf(first.time);
     const endHour = startHour + durationHours;
     if (startHour < earliestHour || endHour > latestHour) continue;
     candidates.push(makeWindow(slice));

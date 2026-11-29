@@ -10,8 +10,8 @@
     />
     <meta name="theme-color" content="#22304a" />
     <link rel="icon" href="favicon.svg" type="image/svg+xml" />
-    <link rel="stylesheet" href="styles.css?v=3.0.0" />
-    <script type="module" src="js/main.js?v=3.0.0"></script>
+    <link rel="stylesheet" href="styles.css?v=3.1.0" />
+    <script type="module" src="js/main.js?v=3.1.0"></script>
   </head>
   <body>
     <a class="skip-link" href="#main">Skip to main content</a>
@@ -36,8 +36,12 @@
             <li id="step-1" aria-current="step">
               <span class="step-dot" aria-hidden="true">1</span><span class="step-label">Your home</span>
             </li>
-            <li id="step-2"><span class="step-dot" aria-hidden="true">2</span><span class="step-label">Agent plans</span></li>
-            <li id="step-3"><span class="step-dot" aria-hidden="true">3</span><span class="step-label">Your day</span></li>
+            <li id="step-2">
+              <span class="step-dot" aria-hidden="true">2</span><span class="step-label">Agent plans</span>
+            </li>
+            <li id="step-3">
+              <span class="step-dot" aria-hidden="true">3</span><span class="step-label">Your day</span>
+            </li>
           </ol>
         </nav>
         <div class="topbar-end">
@@ -54,20 +58,23 @@
           <div class="pitch">
             <h1 id="start-title">Know when the air is cleanest, hour by hour.</h1>
             <p class="lede">
-              An AI agent reads live air quality and the 48-hour forecast for your city, then plans your family's day around the cleanest
-              hours — and shows how much smog each choice saves your lungs.
+              An AI agent reads live air quality and the 48-hour forecast for your city, then plans your family's day
+              around the cleanest hours — and shows how much smog each choice saves your lungs.
             </p>
             <figure class="sample-ribbon" aria-labelledby="sample-caption">
               <div class="ribbon ribbon-sample" aria-hidden="true">
-                <span class="cell cat-severe"></span><span class="cell cat-severe"></span><span class="cell cat-very-poor"></span
-                ><span class="cell cat-very-poor"></span> <span class="cell cat-very-poor"></span><span class="cell cat-very-poor"></span
-                ><span class="cell cat-very-poor"></span><span class="cell cat-very-poor"></span> <span class="cell cat-very-poor"></span
-                ><span class="cell cat-poor"></span><span class="cell cat-poor"></span><span class="cell cat-moderate"></span>
+                <span class="cell cat-severe"></span><span class="cell cat-severe"></span
+                ><span class="cell cat-very-poor"></span><span class="cell cat-very-poor"></span>
+                <span class="cell cat-very-poor"></span><span class="cell cat-very-poor"></span
+                ><span class="cell cat-very-poor"></span><span class="cell cat-very-poor"></span>
+                <span class="cell cat-very-poor"></span><span class="cell cat-poor"></span
+                ><span class="cell cat-poor"></span><span class="cell cat-moderate"></span>
                 <span class="cell cat-moderate"></span><span class="cell cat-moderate best"></span
-                ><span class="cell cat-moderate best"></span><span class="cell cat-moderate"></span> <span class="cell cat-poor"></span
-                ><span class="cell cat-very-poor"></span><span class="cell cat-very-poor"></span><span class="cell cat-severe"></span>
-                <span class="cell cat-severe"></span><span class="cell cat-severe"></span><span class="cell cat-severe"></span
-                ><span class="cell cat-severe"></span>
+                ><span class="cell cat-moderate best"></span><span class="cell cat-moderate"></span>
+                <span class="cell cat-poor"></span><span class="cell cat-very-poor"></span
+                ><span class="cell cat-very-poor"></span><span class="cell cat-severe"></span>
+                <span class="cell cat-severe"></span><span class="cell cat-severe"></span
+                ><span class="cell cat-severe"></span><span class="cell cat-severe"></span>
               </div>
               <div class="ribbon-axis" aria-hidden="true">
                 <span>12 AM</span><span>6 AM</span><span>12 PM</span><span>6 PM</span><span>11 PM</span>
@@ -113,14 +120,26 @@
             <fieldset class="field">
               <legend>Who lives with you?</legend>
               <div class="toggles">
-                <label class="toggle"><input type="checkbox" name="members" value="young_children" /><span>Children under 5</span></label>
                 <label class="toggle"
-                  ><input type="checkbox" name="members" value="school_children" /><span>School-age children</span></label
+                  ><input type="checkbox" name="members" value="young_children" /><span>Children under 5</span></label
                 >
-                <label class="toggle"><input type="checkbox" name="members" value="elderly" /><span>Older adults</span></label>
-                <label class="toggle"><input type="checkbox" name="members" value="asthma_or_copd" /><span>Asthma or COPD</span></label>
-                <label class="toggle"><input type="checkbox" name="members" value="heart_condition" /><span>Heart condition</span></label>
-                <label class="toggle"><input type="checkbox" name="members" value="pregnant" /><span>Pregnancy</span></label>
+                <label class="toggle"
+                  ><input type="checkbox" name="members" value="school_children" /><span
+                    >School-age children</span
+                  ></label
+                >
+                <label class="toggle"
+                  ><input type="checkbox" name="members" value="elderly" /><span>Older adults</span></label
+                >
+                <label class="toggle"
+                  ><input type="checkbox" name="members" value="asthma_or_copd" /><span>Asthma or COPD</span></label
+                >
+                <label class="toggle"
+                  ><input type="checkbox" name="members" value="heart_condition" /><span>Heart condition</span></label
+                >
+                <label class="toggle"
+                  ><input type="checkbox" name="members" value="pregnant" /><span>Pregnancy</span></label
+                >
               </div>
             </fieldset>
 
@@ -188,7 +207,9 @@
                   />
                 </div>
                 <label class="toggle span-2"
-                  ><input type="checkbox" id="hasPurifier" name="hasPurifier" /><span>We have an air purifier</span></label
+                  ><input type="checkbox" id="hasPurifier" name="hasPurifier" /><span
+                    >We have an air purifier</span
+                  ></label
                 >
               </div>
             </details>
@@ -205,7 +226,9 @@
         <div class="wrap narrow">
           <div class="working-card">
             <h2 id="working-title">Planning your day</h2>
-            <p id="progress-status" class="progress-status" role="status" aria-live="polite">Gemini is deciding which data it needs…</p>
+            <p id="progress-status" class="progress-status" role="status" aria-live="polite">
+              Gemini is deciding which data it needs…
+            </p>
             <div class="progress" aria-hidden="true"><div id="progress-bar" class="progress-bar"></div></div>
             <ol class="stages" aria-label="What the agent is doing">
               <li data-stage="find_location">
@@ -222,18 +245,23 @@
               <li data-stage="find_clean_windows">
                 <span class="stage-mark" aria-hidden="true"></span
                 ><span
-                  ><strong>Find the cleanest hours</strong><span class="stage-detail">For outdoor time and airing your home</span></span
+                  ><strong>Find the cleanest hours</strong
+                  ><span class="stage-detail">For outdoor time and airing your home</span></span
                 >
               </li>
               <li data-stage="estimate_impact">
                 <span class="stage-mark" aria-hidden="true"></span
                 ><span
-                  ><strong>Measure the impact of each choice</strong><span class="stage-detail">Your lungs and the city's air</span></span
+                  ><strong>Measure the impact of each choice</strong
+                  ><span class="stage-detail">Your lungs and the city's air</span></span
                 >
               </li>
               <li data-stage="show_plan">
                 <span class="stage-mark" aria-hidden="true"></span
-                ><span><strong>Write your family's plan</strong><span class="stage-detail">Routine, home fixes and swaps</span></span>
+                ><span
+                  ><strong>Write your family's plan</strong
+                  ><span class="stage-detail">Routine, home fixes and swaps</span></span
+                >
               </li>
             </ol>
             <ol id="live-steps" class="steps visually-hidden"></ol>
@@ -249,7 +277,9 @@
           <section class="ribbon-card" aria-labelledby="ribbon-title">
             <div class="ribbon-head">
               <h2 id="ribbon-title">Next 48 hours</h2>
-              <p class="hint">One block per hour, coloured by India AQI. Outlined blocks are the cleanest windows the agent picked.</p>
+              <p class="hint">
+                One block per hour, coloured by India AQI. Outlined blocks are the cleanest windows the agent picked.
+              </p>
             </div>
             <div id="day-ribbon" class="ribbon ribbon-live"></div>
             <div id="ribbon-axis" class="ribbon-axis" aria-hidden="true"></div>
@@ -285,17 +315,47 @@
             <section class="plan-area" aria-labelledby="dash-title">
               <h2 id="dash-title" class="plan-headline" tabindex="-1"></h2>
               <div class="tabs" role="tablist" aria-label="Your plan">
-                <button type="button" role="tab" id="tab-plan" aria-controls="panel-plan" aria-selected="true">Today's plan</button>
-                <button type="button" role="tab" id="tab-dose" aria-controls="panel-dose" aria-selected="false" tabindex="-1">
+                <button type="button" role="tab" id="tab-plan" aria-controls="panel-plan" aria-selected="true">
+                  Today's plan
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  id="tab-dose"
+                  aria-controls="panel-dose"
+                  aria-selected="false"
+                  tabindex="-1"
+                >
                   Smog dose
                 </button>
-                <button type="button" role="tab" id="tab-home" aria-controls="panel-home" aria-selected="false" tabindex="-1">
+                <button
+                  type="button"
+                  role="tab"
+                  id="tab-home"
+                  aria-controls="panel-home"
+                  aria-selected="false"
+                  tabindex="-1"
+                >
                   Home &amp; swaps
                 </button>
-                <button type="button" role="tab" id="tab-share" aria-controls="panel-share" aria-selected="false" tabindex="-1">
+                <button
+                  type="button"
+                  role="tab"
+                  id="tab-share"
+                  aria-controls="panel-share"
+                  aria-selected="false"
+                  tabindex="-1"
+                >
                   Share
                 </button>
-                <button type="button" role="tab" id="tab-how" aria-controls="panel-how" aria-selected="false" tabindex="-1">
+                <button
+                  type="button"
+                  role="tab"
+                  id="tab-how"
+                  aria-controls="panel-how"
+                  aria-selected="false"
+                  tabindex="-1"
+                >
                   How it worked
                 </button>
               </div>
@@ -337,12 +397,15 @@
       <div class="wrap">
         <p>
           Air data from the
-          <a href="https://open-meteo.com/en/docs/air-quality-api" rel="noopener noreferrer">Open-Meteo Air Quality API</a> (Copernicus CAMS
-          forecast). India AQI is computed from PM2.5 and PM10 with CPCB breakpoints on hourly values, so it is indicative. Planning by
-          Google Gemini.
+          <a href="https://open-meteo.com/en/docs/air-quality-api" rel="noopener noreferrer"
+            >Open-Meteo Air Quality API</a
+          >
+          (Copernicus CAMS forecast). India AQI is computed from PM2.5 and PM10 with CPCB breakpoints on hourly values,
+          so it is indicative. Planning by Google Gemini.
         </p>
         <p>
-          BreatheWise gives general guidance, not medical advice. If you have trouble breathing or chest pain, call <strong>112</strong>.
+          BreatheWise gives general guidance, not medical advice. If you have trouble breathing or chest pain, call
+          <strong>112</strong>.
         </p>
       </div>
     </footer>

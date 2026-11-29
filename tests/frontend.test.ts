@@ -12,8 +12,15 @@ import {
   soonestWindow,
   summariseForHistory,
 } from "../public/js/format.js";
+import { nextTabIndex } from "../public/js/tabs.js";
 
-const window = (start: string, end: string, category = "Moderate") => ({ start, end, avgPm25: 73, indiaAqi: 160, category });
+const window = (start: string, end: string, category = "Moderate") => ({
+  start,
+  end,
+  avgPm25: 73,
+  indiaAqi: 160,
+  category,
+});
 
 describe("format helpers", () => {
   it.each([
@@ -93,7 +100,10 @@ describe("NDJSON stream parser", () => {
   it("yields complete events and buffers partial lines across chunks", () => {
     const parser = createNdjsonParser();
     expect(parser.feed('{"type":"model","model":"m"}\n{"type":"st')).toEqual([{ type: "model", model: "m" }]);
-    expect(parser.feed('ep"}\n\n{"type":"result","result":1}\n')).toEqual([{ type: "step" }, { type: "result", result: 1 }]);
+    expect(parser.feed('ep"}\n\n{"type":"result","result":1}\n')).toEqual([
+      { type: "step" },
+      { type: "result", result: 1 },
+    ]);
     expect(parser.feed("")).toEqual([]);
   });
 
@@ -101,5 +111,21 @@ describe("NDJSON stream parser", () => {
     const parser = createNdjsonParser();
     expect(parser.feed('{"reply":"नमस्ते')).toEqual([]);
     expect(parser.feed(' दुनिया"}\n')).toEqual([{ reply: "नमस्ते दुनिया" }]);
+  });
+});
+
+describe("tab keyboard navigation", () => {
+  it.each([
+    ["ArrowRight", 0, 1],
+    ["ArrowRight", 4, 0],
+    ["ArrowLeft", 0, 4],
+    ["Home", 3, 0],
+    ["End", 1, 4],
+  ])("%s from tab %i moves to tab %i", (key, from, to) => {
+    expect(nextTabIndex(key, from, 5)).toBe(to);
+  });
+
+  it("ignores other keys", () => {
+    expect(nextTabIndex("Enter", 2, 5)).toBeNull();
   });
 });

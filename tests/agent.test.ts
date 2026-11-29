@@ -27,7 +27,11 @@ const toolTurn = (...calls: FunctionCall[]): ModelResponse => ({
   functionCalls: calls,
   text: "",
 });
-const answer = (text: string): ModelResponse => ({ content: { role: "model", parts: [{ text }] }, functionCalls: [], text });
+const answer = (text: string): ModelResponse => ({
+  content: { role: "model", parts: [{ text }] },
+  functionCalls: [],
+  text,
+});
 const apiError = (status: number) => Object.assign(new Error(`HTTP ${status}`), { status });
 
 const LAT = 19.07;
@@ -36,7 +40,9 @@ const LON = 72.88;
 function makeAgent(model: ModelClient, overrides: Partial<ConstructorParameters<typeof AirQualityAgent>[0]> = {}) {
   const { impl } = fakeFetch({
     "geocoding-api": {
-      results: [{ name: "Mumbai", latitude: LAT, longitude: LON, country: "India", country_code: "IN", admin1: "Maharashtra" }],
+      results: [
+        { name: "Mumbai", latitude: LAT, longitude: LON, country: "India", country_code: "IN", admin1: "Maharashtra" },
+      ],
     },
     "air-quality-api": makeAirPayload({ currentTime: "2026-11-29T08:00", pm25: diurnalPm25(72) }),
   });
@@ -53,7 +59,14 @@ function makeAgent(model: ModelClient, overrides: Partial<ConstructorParameters<
 const planInput: AgentInput = {
   language: "Hindi",
   messages: [{ role: "user", text: "Make today's plan for Mumbai" }],
-  profile: { city: "Mumbai", members: ["elderly"], hasPurifier: false, commuteMode: "bus", commuteKm: 8, cookingFuel: "lpg" },
+  profile: {
+    city: "Mumbai",
+    members: ["elderly"],
+    hasPurifier: false,
+    commuteMode: "bus",
+    commuteKm: 8,
+    cookingFuel: "lpg",
+  },
 };
 
 describe("AirQualityAgent", () => {
@@ -63,7 +76,13 @@ describe("AirQualityAgent", () => {
         toolTurn(call("find_location", { place: "Mumbai" })),
         toolTurn(
           call("get_air_quality", { latitude: LAT, longitude: LON }),
-          call("find_clean_windows", { latitude: LAT, longitude: LON, activity: "evening walk", duration_hours: 1, intensity: "light" }),
+          call("find_clean_windows", {
+            latitude: LAT,
+            longitude: LON,
+            activity: "evening walk",
+            duration_hours: 1,
+            intensity: "light",
+          }),
         ),
         { ...toolTurn(call("show_plan", validPlan)), text: "Here is your plan." },
       ],
@@ -76,7 +95,12 @@ describe("AirQualityAgent", () => {
     expect(result.air).toMatchObject({ place: "Mumbai, Maharashtra", pm25: 260 });
     expect(result.air?.hourly.length).toBe(48);
     expect(result.windows[0]?.activity).toBe("evening walk");
-    expect(result.steps.map((s) => s.tool)).toEqual(["find_location", "get_air_quality", "find_clean_windows", "show_plan"]);
+    expect(result.steps.map((s) => s.tool)).toEqual([
+      "find_location",
+      "get_air_quality",
+      "find_clean_windows",
+      "show_plan",
+    ]);
     expect(result.steps.every((s) => s.ok)).toBe(true);
 
     // Tool results are sent back to the model, in call order, on the following turn.
@@ -97,7 +121,10 @@ describe("AirQualityAgent", () => {
 
   it("answers follow-ups in text without a plan", async () => {
     const model = new ScriptedModel({ primary: [answer("Yes — go between 2 and 4 PM.")] });
-    const result = await makeAgent(model).run({ ...planInput, messages: [{ role: "user", text: "Can I jog at 3 PM?" }] });
+    const result = await makeAgent(model).run({
+      ...planInput,
+      messages: [{ role: "user", text: "Can I jog at 3 PM?" }],
+    });
     expect(result.plan).toBeNull();
     expect(result.reply).toMatch(/2 and 4 PM/);
     expect(result.steps).toEqual([]);
@@ -120,7 +147,10 @@ describe("AirQualityAgent", () => {
 
   it("falls back to the secondary model when the primary is overloaded, then skips it during cooldown", async () => {
     let now = 0;
-    const model = new ScriptedModel({ primary: [apiError(503)], fallback: [answer("from fallback"), answer("again from fallback")] });
+    const model = new ScriptedModel({
+      primary: [apiError(503)],
+      fallback: [answer("from fallback"), answer("again from fallback")],
+    });
     const agent = makeAgent(model, { now: () => now, primaryCooldownMs: 60_000 });
 
     expect((await agent.run(planInput)).model).toBe("fallback");
@@ -149,7 +179,7 @@ describe("AirQualityAgent", () => {
       primary: [apiError(429)],
       fallback: [toolTurn(call("find_location", { place: "Mumbai" })), answer("done")],
     });
-    const events: Array<{ type: string }> = [];
+    const events: { type: string }[] = [];
     await makeAgent(model).run(planInput, { onEvent: (e) => events.push(e) });
     expect(events).toEqual([
       { type: "model", model: "primary", reason: "start" },
@@ -207,7 +237,10 @@ describe("AirQualityAgent", () => {
 
   it("keeps only the 10 most recent turns", async () => {
     const model = new ScriptedModel({ primary: [answer("ok")] });
-    const messages = Array.from({ length: 15 }, (_, i) => ({ role: i % 2 ? "assistant" : "user", text: `turn ${i}` }) as const);
+    const messages = Array.from(
+      { length: 15 },
+      (_, i) => ({ role: i % 2 ? "assistant" : "user", text: `turn ${i}` }) as const,
+    );
     await makeAgent(model).run({ ...planInput, messages: [...messages] });
     expect(model.requests[0]!.contents).toHaveLength(10);
     expect(model.requests[0]!.contents[0]!.role).toBe("model");

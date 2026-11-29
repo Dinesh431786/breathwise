@@ -3,9 +3,13 @@ import type { HourlyReading } from "../src/services/airQuality.js";
 import { findCleanWindows } from "../src/services/cleanWindows.js";
 import { diurnalPm25 } from "./helpers.js";
 
-function hourly(values: Array<number | null>, start = "2026-11-29T00:00"): HourlyReading[] {
+function hourly(values: (number | null)[], start = "2026-11-29T00:00"): HourlyReading[] {
   const base = Date.parse(`${start}:00Z`);
-  return values.map((pm25, i) => ({ time: new Date(base + i * 3_600_000).toISOString().slice(0, 16), pm25, pm10: null }));
+  return values.map((pm25, i) => ({
+    time: new Date(base + i * 3_600_000).toISOString().slice(0, 16),
+    pm25,
+    pm10: null,
+  }));
 }
 
 const defaults = { durationHours: 2, earliestHour: 6, latestHour: 21, count: 2, intensity: "moderate" as const };

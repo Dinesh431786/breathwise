@@ -13,7 +13,7 @@ import { planJsonSchema, planSchema, type Plan } from "./plan.js";
 export interface ToolContext {
   place?: Place;
   air?: AirSnapshot;
-  windows: Array<CleanWindowResult & { activity: string; durationHours: number; intensity: Intensity }>;
+  windows: (CleanWindowResult & { activity: string; durationHours: number; intensity: Intensity })[];
   /** The commute swap the agent evaluated, reused for the daily dose budget. */
   commuteSwap?: { from: CommuteMode; to: CommuteMode; oneWayKm: number };
   plan?: Plan;
@@ -64,7 +64,8 @@ export const TOOL_NAMES = Object.keys(schemas) as ToolName[];
 export const toolDeclarations: FunctionDeclaration[] = [
   {
     name: "find_location",
-    description: "Resolve a city, town or locality name to coordinates. Call this first whenever the user mentions a place.",
+    description:
+      "Resolve a city, town or locality name to coordinates. Call this first whenever the user mentions a place.",
     parametersJsonSchema: {
       type: "object",
       properties: { place: { type: "string", description: "City or town name, e.g. 'Noida' or 'Lucknow'." } },
@@ -90,11 +91,23 @@ export const toolDeclarations: FunctionDeclaration[] = [
       properties: {
         latitude: { type: "number" },
         longitude: { type: "number" },
-        activity: { type: "string", description: "Short label, e.g. 'kids outdoor play', 'morning jog', 'airing the home'." },
+        activity: {
+          type: "string",
+          description: "Short label, e.g. 'kids outdoor play', 'morning jog', 'airing the home'.",
+        },
         duration_hours: { type: "integer", minimum: 1, maximum: 6 },
-        intensity: { type: "string", enum: ["rest", "light", "moderate", "vigorous"], description: "Breathing intensity of the activity." },
+        intensity: {
+          type: "string",
+          enum: ["rest", "light", "moderate", "vigorous"],
+          description: "Breathing intensity of the activity.",
+        },
         day: { type: "string", enum: ["today", "tomorrow", "next_48h"] },
-        earliest_hour: { type: "integer", minimum: 0, maximum: 23, description: "Earliest local start hour (default 6)." },
+        earliest_hour: {
+          type: "integer",
+          minimum: 0,
+          maximum: 23,
+          description: "Earliest local start hour (default 6).",
+        },
         latest_hour: { type: "integer", minimum: 1, maximum: 24, description: "Latest local end hour (default 21)." },
       },
       required: ["latitude", "longitude", "activity", "duration_hours", "intensity"],
@@ -135,15 +148,21 @@ export const toolDeclarations: FunctionDeclaration[] = [
   },
 ];
 
+/** A string tool argument, or the fallback when the model sent something else. */
+function textArg(args: Record<string, unknown>, key: string, fallback: string): string {
+  const value = args[key];
+  return typeof value === "string" && value.trim() !== "" ? value : fallback;
+}
+
 /** Human-readable progress label shown in the UI for each tool step. */
 export function stepLabel(name: string, args: Record<string, unknown>): string {
   switch (name) {
     case "find_location":
-      return `Located “${String(args.place ?? "")}”`;
+      return `Located “${textArg(args, "place", "")}”`;
     case "get_air_quality":
       return "Fetched live air quality and 48-hour forecast";
     case "find_clean_windows":
-      return `Found the cleanest hours for ${String(args.activity ?? "the activity")}`;
+      return `Found the cleanest hours for ${textArg(args, "activity", "the activity")}`;
     case "estimate_impact":
       return "Calculated the impact of each choice";
     case "show_plan":
@@ -153,14 +172,54 @@ export function stepLabel(name: string, args: Record<string, unknown>): string {
   }
 }
 
+/** Mean of the values, or the fallback when there are none. */
+function averageOr(values: number[], fallback: number): number {
+  return values.length ? values.reduce((sum, v) => sum + v, 0) / values.length : fallback;
+}
+
+/** Direction of the next six hours versus now (within ±10% counts as steady). */
+function trendOf(next6Avg: number, currentPm25: number): "improving" | "worsening" | "steady" {
+  if (next6Avg < currentPm25 * 0.9) return "improving";
+  if (next6Avg > currentPm25 * 1.1) return "worsening";
+  return "steady";
+}
+
+interface Pm25Reading {
+  time: string;
+  pm25: number;
+}
+
+const hourSummary = (r: Pm25Reading) => ({ time: r.time, pm25: r.pm25, india_aqi: indiaAqi(r.pm25).value });
+
+/** Average, cleanest hour, dirtiest hour and trend of the next 24 hours; null without forecast data. */
+function summariseNext24h(readings: Pm25Reading[], currentPm25: number) {
+  const [first] = readings;
+  if (!first) return null;
+  const cleanest = readings.reduce((a, b) => (b.pm25 < a.pm25 ? b : a), first);
+  const dirtiest = readings.reduce((a, b) => (b.pm25 > a.pm25 ? b : a), first);
+  const next6Avg = averageOr(
+    readings.slice(1, 7).map((r) => r.pm25),
+    currentPm25,
+  );
+  return {
+    average_pm25: Math.round(
+      averageOr(
+        readings.map((r) => r.pm25),
+        currentPm25,
+      ),
+    ),
+    cleanest_hour: hourSummary(cleanest),
+    dirtiest_hour: hourSummary(dirtiest),
+    next_6h_trend: trendOf(next6Avg, currentPm25),
+  };
+}
+
 function summariseAir(air: AirSnapshot, place?: Place) {
-  const next24 = air.hourly.slice(0, 24).filter((h) => h.pm25 != null);
-  const cleanest = next24.reduce((a, b) => (b.pm25! < a.pm25! ? b : a), next24[0]!);
-  const dirtiest = next24.reduce((a, b) => (b.pm25! > a.pm25! ? b : a), next24[0]!);
-  const avg24 = next24.length ? next24.reduce((s, h) => s + h.pm25!, 0) / next24.length : air.current.pm25;
-  const next6 = next24.slice(1, 7);
-  const avg6 = next6.length ? next6.reduce((s, h) => s + h.pm25!, 0) / next6.length : air.current.pm25;
-  const trend = avg6 < air.current.pm25 * 0.9 ? "improving" : avg6 > air.current.pm25 * 1.1 ? "worsening" : "steady";
+  const next24 = air.hourly.slice(0, 24).flatMap((h) => (h.pm25 == null ? [] : [{ time: h.time, pm25: h.pm25 }]));
+  const avg24 = averageOr(
+    next24.map((r) => r.pm25),
+    air.current.pm25,
+  );
   return {
     place: place ? `${place.name}${place.region ? `, ${place.region}` : ""}` : undefined,
     observed_at_local: air.observedAt,
@@ -170,21 +229,15 @@ function summariseAir(air: AirSnapshot, place?: Place) {
     no2: air.current.no2,
     us_aqi: air.current.usAqi,
     cigarettes_equivalent_if_breathed_24h: cigarettesPerDay(avg24),
-    next_24h: next24.length
-      ? {
-          average_pm25: Math.round(avg24),
-          cleanest_hour: { time: cleanest.time, pm25: cleanest.pm25, india_aqi: indiaAqi(cleanest.pm25!).value },
-          dirtiest_hour: { time: dirtiest.time, pm25: dirtiest.pm25, india_aqi: indiaAqi(dirtiest.pm25!).value },
-          next_6h_trend: trend,
-        }
-      : null,
+    next_24h: summariseNext24h(next24, air.current.pm25),
   };
 }
 
 function hoursForDay(air: AirSnapshot, day: "today" | "tomorrow" | "next_48h") {
   if (day === "next_48h") return air.hourly;
   const today = air.observedAt.slice(0, 10);
-  const target = day === "today" ? today : new Date(Date.parse(`${today}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
+  const target =
+    day === "today" ? today : new Date(Date.parse(`${today}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
   return air.hourly.filter((h) => h.time.startsWith(target));
 }
 
@@ -196,7 +249,8 @@ export function createToolHandlers(deps: ToolDeps): Record<ToolName, Handler> {
     async find_location(raw, ctx) {
       const { place } = schemas.find_location.parse(raw);
       const found = await geocode(place, deps.timeoutMs, deps.fetchImpl);
-      if (!found) return { found: false, message: `No place called "${place}" was found. Ask the user to check the spelling.` };
+      if (!found)
+        return { found: false, message: `No place called "${place}" was found. Ask the user to check the spelling.` };
       ctx.place = found;
       return { found: true, ...found };
     },
@@ -231,7 +285,12 @@ export function createToolHandlers(deps: ToolDeps): Record<ToolName, Handler> {
           note = "Little clean air is left today, so these windows look ahead to tomorrow.";
         }
       }
-      ctx.windows.push({ activity: args.activity, durationHours: args.duration_hours, intensity: args.intensity, ...result });
+      ctx.windows.push({
+        activity: args.activity,
+        durationHours: args.duration_hours,
+        intensity: args.intensity,
+        ...result,
+      });
       return { activity: args.activity, current_pm25: air.current.pm25, ...(note ? { note } : {}), ...result };
     },
 
@@ -253,7 +312,7 @@ export function createToolHandlers(deps: ToolDeps): Record<ToolName, Handler> {
     },
 
     async show_plan(raw, ctx) {
-      ctx.plan = schemas.show_plan.parse(raw);
+      ctx.plan = await schemas.show_plan.parseAsync(raw);
       return { displayed: true };
     },
   };

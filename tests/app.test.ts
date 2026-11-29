@@ -97,7 +97,9 @@ describe("HTTP API", () => {
   });
 
   it("maps model overload to a friendly 503", async () => {
-    const agent: ChatAgent = { run: vi.fn(async () => Promise.reject(Object.assign(new Error("overloaded"), { status: 503 }))) };
+    const agent: ChatAgent = {
+      run: vi.fn(async () => Promise.reject(Object.assign(new Error("overloaded"), { status: 503 }))),
+    };
     const res = await request(build(agent).app).post("/api/chat").send(validBody);
     expect(res.status).toBe(503);
     expect(res.body.error).toMatch(/busy/);
@@ -138,7 +140,9 @@ describe("HTTP API", () => {
   });
 
   it("streams a safe error event when the agent fails mid-stream", async () => {
-    const agent: ChatAgent = { run: vi.fn(async () => Promise.reject(Object.assign(new Error("quota detail"), { status: 429 }))) };
+    const agent: ChatAgent = {
+      run: vi.fn(async () => Promise.reject(Object.assign(new Error("quota detail"), { status: 429 }))),
+    };
     const res = await request(build(agent).app).post("/api/chat/stream").send(validBody);
     const last = JSON.parse(res.text.trim().split("\n").at(-1)!);
     expect(last).toEqual({ type: "error", error: expect.stringMatching(/busy/) });

@@ -1,10 +1,10 @@
 import path from "node:path";
 import express, { type ErrorRequestHandler, type Request, type Response } from "express";
 import { rateLimit } from "express-rate-limit";
-import helmet from "helmet";
 import { z, ZodError } from "zod";
 import type { AgentInput, AgentResult, RunHooks } from "./agent/agent.js";
 import { LANGUAGES, profileSchema } from "./agent/prompt.js";
+import { securityHeaders } from "./security.js";
 
 export interface ChatAgent {
   run(input: AgentInput, hooks?: RunHooks): Promise<AgentResult>;
@@ -41,7 +41,7 @@ export const chatRequestSchema = z.object({
     )
     .min(1)
     .max(20)
-    .refine((messages) => messages.at(-1)?.role === "user", { message: "The last message must come from the user" }),
+    .refine((messages) => messages.at(-1)?.role === "user", { error: "The last message must come from the user" }),
   profile: profileSchema.optional(),
   language: z.enum(LANGUAGES).default("English"),
 });
@@ -51,30 +51,7 @@ export function createApp(deps: AppDeps): express.Express {
   app.disable("x-powered-by");
   app.set("trust proxy", 1);
 
-  app.use(
-    helmet({
-      contentSecurityPolicy: {
-        directives: {
-          defaultSrc: ["'self'"],
-          scriptSrc: ["'self'"],
-          styleSrc: ["'self'"],
-          imgSrc: ["'self'", "data:"],
-          connectSrc: ["'self'"],
-          objectSrc: ["'none'"],
-          frameAncestors: ["'none'"],
-          baseUri: ["'self'"],
-          formAction: ["'self'"],
-        },
-      },
-      // Same values as vercel.json (used for CDN-served assets), so responses never carry conflicting headers.
-      frameguard: { action: "deny" },
-      referrerPolicy: { policy: "strict-origin-when-cross-origin" },
-    }),
-  );
-  app.use((_req, res, next) => {
-    res.setHeader("Permissions-Policy", "camera=(), microphone=(), geolocation=()");
-    next();
-  });
+  app.use(securityHeaders());
 
   app.use(
     express.static(deps.publicDir ?? path.join(process.cwd(), "public"), {
@@ -134,7 +111,12 @@ export function createApp(deps: AppDeps): express.Express {
       if (!res.writableEnded && !res.destroyed) res.write(`${JSON.stringify(payload)}\n`);
     };
     try {
-      const result = await deps.agent.run(input, { onEvent: (event) => send(event), signal: controller.signal });
+      const result = await deps.agent.run(input, {
+        onEvent: (event) => {
+          send(event);
+        },
+        signal: controller.signal,
+      });
       send({ type: "result", result });
     } catch (error) {
       if (!controller.signal.aborted) {
@@ -159,7 +141,8 @@ export function createApp(deps: AppDeps): express.Express {
       });
       return;
     }
-    const status = (error as { status?: number; statusCode?: number }).status ?? (error as { statusCode?: number }).statusCode;
+    const status =
+      (error as { status?: number; statusCode?: number }).status ?? (error as { statusCode?: number }).statusCode;
     if (status === 400 || status === 413) {
       res.status(status).json({ error: status === 413 ? "Request too large" : "Malformed JSON body" });
       return;

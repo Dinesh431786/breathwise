@@ -29,7 +29,7 @@ export function makeAirPayload(options: { currentTime: string; pm25: number[]; d
 }
 
 /** A fake fetch that routes by URL substring and records every request. */
-export function fakeFetch(routes: Record<string, unknown | ((url: string) => Response)>) {
+export function fakeFetch(routes: Record<string, unknown>) {
   const calls: string[] = [];
   const impl: FetchLike = async (url) => {
     calls.push(url);

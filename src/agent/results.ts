@@ -18,7 +18,7 @@ export interface AirCard {
   pm10: number | null;
   no2: number | null;
   cigarettesToday: number;
-  hourly: Array<{ time: string; pm25: number; aqi: number; category: AqiCategory }>;
+  hourly: { time: string; pm25: number; aqi: number; category: AqiCategory }[];
 }
 
 /** The live air card: current India AQI, pollutants and the 48-hour hourly forecast. */
@@ -65,6 +65,7 @@ export function toDayExposure(ctx: ToolContext, profile: HouseholdProfile | unde
   const ambientAvgPm25 = next24.reduce((sum, v) => sum + v, 0) / next24.length;
 
   const activity = ctx.windows.find((w) => w.best.length > 0 && !AIRING_ACTIVITY.test(w.activity));
+  const activityBest = activity?.best[0];
   const commuteMode: CommuteMode | undefined =
     profile.commuteMode && profile.commuteMode !== "work_from_home" ? profile.commuteMode : undefined;
   const planMode = ctx.commuteSwap && ctx.commuteSwap.from === commuteMode ? ctx.commuteSwap.to : undefined;
@@ -72,15 +73,17 @@ export function toDayExposure(ctx: ToolContext, profile: HouseholdProfile | unde
   return estimateDayExposure({
     ambientAvgPm25,
     hasPurifier: profile.hasPurifier,
-    commute: commuteMode && profile.commuteKm ? { mode: commuteMode, planMode, oneWayKm: profile.commuteKm } : undefined,
-    activity: activity
-      ? {
-          label: activity.activity,
-          hours: activity.durationHours,
-          intensity: activity.intensity,
-          usualPm25: ambientAvgPm25,
-          planPm25: activity.best[0]!.avgPm25,
-        }
-      : undefined,
+    commute:
+      commuteMode && profile.commuteKm ? { mode: commuteMode, planMode, oneWayKm: profile.commuteKm } : undefined,
+    activity:
+      activity && activityBest
+        ? {
+            label: activity.activity,
+            hours: activity.durationHours,
+            intensity: activity.intensity,
+            usualPm25: ambientAvgPm25,
+            planPm25: activityBest.avgPm25,
+          }
+        : undefined,
   });
 }

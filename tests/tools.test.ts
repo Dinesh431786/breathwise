@@ -7,7 +7,9 @@ import { diurnalPm25, fakeFetch, makeAirPayload } from "./helpers.js";
 function setup(lat = 28.61) {
   const { impl, calls } = fakeFetch({
     "geocoding-api": {
-      results: [{ name: "Delhi", latitude: lat, longitude: 77.21, country: "India", country_code: "IN", admin1: "Delhi" }],
+      results: [
+        { name: "Delhi", latitude: lat, longitude: 77.21, country: "India", country_code: "IN", admin1: "Delhi" },
+      ],
     },
     "air-quality-api": makeAirPayload({ currentTime: "2026-11-29T08:00", pm25: diurnalPm25(72) }),
   });
@@ -44,21 +46,33 @@ describe("tool handlers", () => {
 
   it("get_air_quality returns a grounded summary with cigarette equivalent", async () => {
     const { handlers, ctx } = setup();
-    const summary = (await handlers.get_air_quality({ latitude: 28.62, longitude: 77.21 }, ctx)) as Record<string, any>;
-    expect(summary.pm25).toBe(260);
+    const summary = (await handlers.get_air_quality({ latitude: 28.62, longitude: 77.21 }, ctx)) as Record<
+      string,
+      unknown
+    >;
     // PM2.5 260 µg/m³ is above CPCB's 250 threshold → "Severe".
-    expect(summary.india_aqi.category).toBe("Severe");
+    expect(summary).toMatchObject({
+      pm25: 260,
+      india_aqi: { category: "Severe" },
+      next_24h: { cleanest_hour: { time: "2026-11-29T13:00" } },
+    });
     expect(summary.cigarettes_equivalent_if_breathed_24h).toBeGreaterThan(5);
-    expect(summary.next_24h.cleanest_hour.time).toBe("2026-11-29T13:00");
     expect(ctx.air).toBeDefined();
   });
 
   it("find_clean_windows filters by day and records the result", async () => {
     const { handlers, ctx } = setup();
     const result = (await handlers.find_clean_windows(
-      { latitude: 28.63, longitude: 77.21, activity: "kids play", duration_hours: 2, intensity: "moderate", day: "tomorrow" },
+      {
+        latitude: 28.63,
+        longitude: 77.21,
+        activity: "kids play",
+        duration_hours: 2,
+        intensity: "moderate",
+        day: "tomorrow",
+      },
       ctx,
-    )) as { best: Array<{ start: string }> };
+    )) as { best: { start: string }[] };
     expect(result.best[0]!.start.startsWith("2026-11-30")).toBe(true);
     expect(ctx.windows).toHaveLength(1);
   });
@@ -70,9 +84,16 @@ describe("tool handlers", () => {
     const handlers = createToolHandlers({ timeoutMs: 1000, fetchImpl: impl });
     const ctx: ToolContext = { windows: [] };
     const result = (await handlers.find_clean_windows(
-      { latitude: 21.5, longitude: 78.5, activity: "evening walk", duration_hours: 1, intensity: "light", day: "today" },
+      {
+        latitude: 21.5,
+        longitude: 78.5,
+        activity: "evening walk",
+        duration_hours: 1,
+        intensity: "light",
+        day: "today",
+      },
       ctx,
-    )) as { best: Array<{ start: string }>; note?: string };
+    )) as { best: { start: string }[]; note?: string };
     expect(result.best[0]!.start).toBe("2026-11-30T13:00");
     expect(result.note).toMatch(/tomorrow/);
   });
@@ -87,17 +108,20 @@ describe("tool handlers", () => {
         commute: { from_mode: "two_wheeler", to_mode: "metro", one_way_km: 10 },
       },
       ctx,
-    )) as Record<string, any>;
+    )) as Record<string, unknown>;
     expect(result.ambient_pm25).toBe(260);
     expect(result.actions).toHaveLength(1);
-    expect(result.commute.co2SavedKgPerDay).toBeGreaterThan(0);
+    const commute = result.commute as { co2SavedKgPerDay: number };
+    expect(commute.co2SavedKgPerDay).toBeGreaterThan(0);
   });
 
   it("rejects invalid arguments with a validation error", async () => {
     const { handlers, ctx } = setup();
     await expect(handlers.get_air_quality({ latitude: 999, longitude: 0 }, ctx)).rejects.toBeInstanceOf(ZodError);
     await expect(handlers.find_location({ place: "" }, ctx)).rejects.toBeInstanceOf(ZodError);
-    await expect(handlers.estimate_impact({ latitude: 1, longitude: 1, actions: ["rm -rf"] }, ctx)).rejects.toBeInstanceOf(ZodError);
+    await expect(
+      handlers.estimate_impact({ latitude: 1, longitude: 1, actions: ["rm -rf"] }, ctx),
+    ).rejects.toBeInstanceOf(ZodError);
   });
 
   it("show_plan validates and stores the plan", async () => {

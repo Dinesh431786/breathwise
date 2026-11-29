@@ -95,7 +95,11 @@ export function estimateDayExposure(input: DayExposureInput): DayExposureResult 
     const volume = rate * activity.hours;
     usualAwayHours += activity.hours;
     planAwayHours += activity.hours;
-    add(`Outdoor: ${activity.label}`, { dose: activity.usualPm25 * volume, volume }, { dose: activity.planPm25 * volume, volume });
+    add(
+      `Outdoor: ${activity.label}`,
+      { dose: activity.usualPm25 * volume, volume },
+      { dose: activity.planPm25 * volume, volume },
+    );
   }
 
   // Sleep (bedroom air, purifier if they own one).

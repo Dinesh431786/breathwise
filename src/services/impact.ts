@@ -49,7 +49,11 @@ export interface CommuteComparison {
 const round1 = (n: number): number => Math.round(n * 10) / 10;
 
 /** Dose for one trip: ambient PM2.5 × in-vehicle factor × breathing rate × hours. */
-export function commuteDose(mode: CommuteMode, km: number, ambientPm25: number): { micrograms: number; minutes: number } {
+export function commuteDose(
+  mode: CommuteMode,
+  km: number,
+  ambientPm25: number,
+): { micrograms: number; minutes: number } {
   const profile = COMMUTE[mode];
   const hours = km / profile.speedKmh;
   const micrograms = ambientPm25 * profile.exposureFactor * BREATHING_RATE_M3_PER_HOUR[profile.intensity] * hours;
@@ -112,7 +116,8 @@ export const ACTION_IMPACTS: Readonly<Record<HomeAction, Omit<ActionImpact, "act
     benefit: "exposure",
     impact: "Typically cuts indoor PM2.5 by 50–80% in a closed, correctly sized room.",
     why: "People spend ~8 hours asleep; cleaning the bedroom air protects the longest single exposure of the day.",
-    source: "Randomised trials of portable HEPA cleaners (e.g. Chen et al., 2015, JAMA Internal Medicine; Indian/Chinese home studies).",
+    source:
+      "Randomised trials of portable HEPA cleaners (e.g. Chen et al., 2015, JAMA Internal Medicine; Indian/Chinese home studies).",
   },
   diy_box_fan_filter: {
     title: "Build a DIY box-fan filter",

@@ -143,13 +143,19 @@ Numbers are rounded, indicative estimates — and the app says so.
 | Von Restorff effect | The cleanest hours are outlined on the 24-hour ribbon; the dose cut is the one big number |
 | Peak-end rule | The plan ends on concrete actions: add to calendar and share with your society |
 
-**Testing** — 119 Vitest tests: backend services, the agent loop with a scripted model double, the streaming HTTP API with Supertest (including security headers and hostile input), and the browser modules (formatting, calendar export, stream parsing). ~97% statement coverage; CI runs type check, ESLint, Prettier, tests and a dependency audit on every push.
+**Code quality**
+- **One type system end to end.** Server and tests are strict TypeScript (`strict`, `noUncheckedIndexedAccess`). The browser modules are plain ES modules type-checked with JSDoc (`tsconfig.web.json`, `checkJs` + `strict`), and they import the API types (`AgentResult`, `AgentEvent`, `Plan`…) straight from the server source via `public/js/types.js`, so client and server cannot drift apart.
+- **Type-aware linting everywhere.** ESLint with typescript-eslint `strict-type-checked` + `stylistic-type-checked` covers `src`, `tests` and `public/js`: no `any`, no non-null assertions, no floating promises, no unsafe stringification. Zero warnings.
+- **Small, single-purpose modules.** Each front-end view has its own module (summary card, 48-hour ribbon, plan tabs, dose tab, accessible tabs, chat); pure logic (formatting, calendar export, stream parsing, tab navigation) has no DOM dependency and is unit-tested.
+- Prettier + `.editorconfig` for consistent formatting; `npm run check` runs exactly what CI runs.
+
+**Testing** — 125 Vitest tests: backend services, the agent loop with a scripted model double, the streaming HTTP API with Supertest (including security headers and hostile input), and the browser modules (formatting, calendar export, stream parsing, tab keyboard navigation). ~97% line coverage; CI runs all three type checks, ESLint, Prettier, tests with coverage and a dependency audit on every push.
 
 ```bash
 npm test              # run all tests
 npm run test:coverage # with coverage report
-npm run typecheck     # strict TypeScript
-npm run lint          # ESLint (browser modules)
+npm run typecheck     # strict TypeScript: server, browser modules (JSDoc) and tests
+npm run lint          # type-aware ESLint across src, tests and public/js
 npm run check         # everything CI runs: typecheck, lint, format check, tests
 ```
 
@@ -186,7 +192,10 @@ src/
   services/           geocoding, air quality, India AQI, clean windows, exposure, daily dose budget, impact tables
   lib/                TTL cache, HTTP helper
 public/               accessible front end (HTML, CSS)
-  js/                 ES modules: main (flow), api (stream client), dashboard, chat, progress, calendar, format, dom
+  js/                 type-checked ES modules:
+                        main (flow + state), api (stream client), types (shared API types)
+                        progress, dashboard → summary, ribbon, planTabs, doseTab, tabs; chat
+                        format, calendar, dom (pure helpers)
 tests/                Vitest unit + integration tests
 ```
 
