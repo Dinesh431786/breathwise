@@ -91,12 +91,7 @@ export function parseAirResponse(data: OpenMeteoAirResponse): AirSnapshot {
 }
 
 /** Live air quality plus a 48-hour hourly forecast from the free Open-Meteo (CAMS) API. */
-export async function getAirQuality(
-  latitude: number,
-  longitude: number,
-  timeoutMs: number,
-  fetchImpl?: FetchLike,
-): Promise<AirSnapshot> {
+export async function getAirQuality(latitude: number, longitude: number, timeoutMs: number, fetchImpl?: FetchLike): Promise<AirSnapshot> {
   return cache.getOrLoad(cacheKey(latitude, longitude), async () => {
     const params = new URLSearchParams({
       latitude: latitude.toFixed(4),

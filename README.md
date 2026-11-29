@@ -115,6 +115,7 @@ Numbers are rounded, indicative estimates — and the app says so.
 - Per-IP rate limiting on `/api/chat`; error responses never leak internals.
 - Prompt-injection guard: profile and tool data are passed as data blocks and the system prompt tells the model to treat them as data.
 - Front end renders all model output with `textContent` (no `innerHTML`) to prevent XSS.
+- City and activity text are allow-listed (letters in any script, digits, light punctuation) before reaching the model. See [SECURITY.md](SECURITY.md).
 
 **Efficiency**
 - TTL caches with in-flight de-duplication (air data 15 min, geocoding 24 h); nearby coordinates share one upstream call.
@@ -142,12 +143,14 @@ Numbers are rounded, indicative estimates — and the app says so.
 | Von Restorff effect | The cleanest hours are outlined on the 24-hour ribbon; the dose cut is the one big number |
 | Peak-end rule | The plan ends on concrete actions: add to calendar and share with your society |
 
-**Testing** — 99 Vitest tests (unit, agent loop with a scripted model double, streaming HTTP API with Supertest), ~97% statement coverage, CI on every push.
+**Testing** — 119 Vitest tests: backend services, the agent loop with a scripted model double, the streaming HTTP API with Supertest (including security headers and hostile input), and the browser modules (formatting, calendar export, stream parsing). ~97% statement coverage; CI runs type check, ESLint, Prettier, tests and a dependency audit on every push.
 
 ```bash
 npm test              # run all tests
 npm run test:coverage # with coverage report
 npm run typecheck     # strict TypeScript
+npm run lint          # ESLint (browser modules)
+npm run check         # everything CI runs: typecheck, lint, format check, tests
 ```
 
 ## Run locally
@@ -179,10 +182,11 @@ src/
   index.ts            entry: wires config, Gemini client and agent
   createApp.ts        Express app: security headers, validation, rate limit, errors
   config.ts           environment configuration
-  agent/              agent loop, Gemini client, system prompt, tools, plan schema
+  agent/              agent loop, Gemini client, system prompt, tools, plan schema, result builders
   services/           geocoding, air quality, India AQI, clean windows, exposure, daily dose budget, impact tables
   lib/                TTL cache, HTTP helper
-public/               accessible front end (HTML, CSS, vanilla JS module)
+public/               accessible front end (HTML, CSS)
+  js/                 ES modules: main (flow), api (stream client), dashboard, chat, progress, calendar, format, dom
 tests/                Vitest unit + integration tests
 ```
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { toDayExposure } from "../src/agent/agent.js";
+import { toDayExposure } from "../src/agent/results.js";
 import type { ToolContext } from "../src/agent/tools.js";
 import { INDOOR_RATIO, PURIFIER_FACTOR, estimateDayExposure } from "../src/services/dayExposure.js";
 import { validPlan } from "./fixtures.js";
@@ -46,7 +46,11 @@ describe("estimateDayExposure", () => {
 });
 
 describe("toDayExposure", () => {
-  const hourly = Array.from({ length: 24 }, (_, i) => ({ time: `2026-11-29T${String(i).padStart(2, "0")}:00`, pm25: i >= 14 && i <= 16 ? 80 : 240, pm10: null }));
+  const hourly = Array.from({ length: 24 }, (_, i) => ({
+    time: `2026-11-29T${String(i).padStart(2, "0")}:00`,
+    pm25: i >= 14 && i <= 16 ? 80 : 240,
+    pm10: null,
+  }));
   const baseCtx = (): ToolContext => ({
     air: {
       latitude: 28.6,
@@ -58,8 +62,24 @@ describe("toDayExposure", () => {
       hourly,
     },
     windows: [
-      { activity: "airing the home", durationHours: 1, intensity: "rest", best: [{ start: "2026-11-29T14:00", end: "2026-11-29T15:00", avgPm25: 80, indiaAqi: 166, category: "Moderate" }], worst: null, doseVsNow: null, ventilationAdvice: "" },
-      { activity: "evening walk", durationHours: 1, intensity: "light", best: [{ start: "2026-11-29T15:00", end: "2026-11-29T16:00", avgPm25: 80, indiaAqi: 166, category: "Moderate" }], worst: null, doseVsNow: null, ventilationAdvice: "" },
+      {
+        activity: "airing the home",
+        durationHours: 1,
+        intensity: "rest",
+        best: [{ start: "2026-11-29T14:00", end: "2026-11-29T15:00", avgPm25: 80, indiaAqi: 166, category: "Moderate" }],
+        worst: null,
+        doseVsNow: null,
+        ventilationAdvice: "",
+      },
+      {
+        activity: "evening walk",
+        durationHours: 1,
+        intensity: "light",
+        best: [{ start: "2026-11-29T15:00", end: "2026-11-29T16:00", avgPm25: 80, indiaAqi: 166, category: "Moderate" }],
+        worst: null,
+        doseVsNow: null,
+        ventilationAdvice: "",
+      },
     ],
     commuteSwap: { from: "two_wheeler", to: "metro", oneWayKm: 12 },
     plan: validPlan as ToolContext["plan"],

@@ -9,7 +9,7 @@ permissions:
   contents: read
 
 jobs:
-  test:
+  check:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -18,5 +18,13 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: npm run typecheck
-      - run: npm run test:coverage
+      - name: Type check (strict TypeScript)
+        run: npm run typecheck
+      - name: Lint (ESLint, browser modules)
+        run: npm run lint
+      - name: Formatting (Prettier)
+        run: npm run format:check
+      - name: Tests with coverage
+        run: npm run test:coverage
+      - name: Dependency audit (production)
+        run: npm audit --omit=dev --audit-level=high

@@ -2,8 +2,15 @@ import { z } from "zod";
 
 export const LANGUAGES = ["English", "Hindi", "Bengali", "Marathi", "Tamil", "Telugu", "Kannada", "Gujarati", "Punjabi"] as const;
 
+/**
+ * Free-text fields reach the model, so they are allow-listed to plain names: letters (any script),
+ * combining marks, digits, spaces and light punctuation. Markup, code and instruction-like payloads are rejected.
+ */
+const PLACE_NAME = /^[\p{L}\p{M}][\p{L}\p{M}\p{N} .,'’()-]*$/u;
+const ACTIVITY_TEXT = /^[\p{L}\p{M}\p{N} .,'’()&/-]*$/u;
+
 export const profileSchema = z.object({
-  city: z.string().trim().min(2).max(80),
+  city: z.string().trim().min(2).max(80).regex(PLACE_NAME, "City may contain only letters, spaces and basic punctuation"),
   members: z
     .array(z.enum(["young_children", "school_children", "elderly", "asthma_or_copd", "heart_condition", "pregnant"]))
     .max(6)
@@ -12,7 +19,7 @@ export const profileSchema = z.object({
   commuteKm: z.number().min(0).max(100).optional(),
   cookingFuel: z.enum(["lpg", "png", "induction", "biomass", "kerosene"]).optional(),
   hasPurifier: z.boolean().default(false),
-  outdoorActivity: z.string().trim().max(80).optional(),
+  outdoorActivity: z.string().trim().max(80).regex(ACTIVITY_TEXT, "Activity may contain only words and basic punctuation").optional(),
 });
 
 export type HouseholdProfile = z.infer<typeof profileSchema>;

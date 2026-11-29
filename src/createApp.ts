@@ -79,9 +79,11 @@ export function createApp(deps: AppDeps): express.Express {
   app.use(
     express.static(deps.publicDir ?? path.join(process.cwd(), "public"), {
       index: "index.html",
-      // HTML always revalidates so new deploys show immediately; versioned assets cache for an hour.
+      // Pages, scripts and styles revalidate (cheap ETag checks) so a deploy shows immediately even though
+      // ES modules import each other without version tags; other static files cache for a day.
       setHeaders: (res, filePath) => {
-        res.setHeader("Cache-Control", filePath.endsWith(".html") ? "no-cache" : "public, max-age=3600");
+        const revalidate = /\.(html|js|css)$/.test(filePath);
+        res.setHeader("Cache-Control", revalidate ? "no-cache" : "public, max-age=86400");
       },
     }),
   );

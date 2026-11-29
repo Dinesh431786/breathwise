@@ -6,7 +6,9 @@ import { diurnalPm25, fakeFetch, makeAirPayload } from "./helpers.js";
 
 function setup(lat = 28.61) {
   const { impl, calls } = fakeFetch({
-    "geocoding-api": { results: [{ name: "Delhi", latitude: lat, longitude: 77.21, country: "India", country_code: "IN", admin1: "Delhi" }] },
+    "geocoding-api": {
+      results: [{ name: "Delhi", latitude: lat, longitude: 77.21, country: "India", country_code: "IN", admin1: "Delhi" }],
+    },
     "air-quality-api": makeAirPayload({ currentTime: "2026-11-29T08:00", pm25: diurnalPm25(72) }),
   });
   const handlers = createToolHandlers({ timeoutMs: 1000, fetchImpl: impl });
@@ -78,7 +80,12 @@ describe("tool handlers", () => {
   it("estimate_impact uses live PM2.5, never a model-supplied value", async () => {
     const { handlers, ctx } = setup();
     const result = (await handlers.estimate_impact(
-      { latitude: 28.64, longitude: 77.21, actions: ["kitchen_exhaust"], commute: { from_mode: "two_wheeler", to_mode: "metro", one_way_km: 10 } },
+      {
+        latitude: 28.64,
+        longitude: 77.21,
+        actions: ["kitchen_exhaust"],
+        commute: { from_mode: "two_wheeler", to_mode: "metro", one_way_km: 10 },
+      },
       ctx,
     )) as Record<string, any>;
     expect(result.ambient_pm25).toBe(260);

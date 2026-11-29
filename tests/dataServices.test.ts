@@ -44,7 +44,15 @@ describe("geocode", () => {
       "geocoding-api": {
         results: [
           { name: "Hyderabad", latitude: 25.4, longitude: 68.4, country: "Pakistan", country_code: "PK" },
-          { name: "Hyderabad", latitude: 17.38, longitude: 78.48, country: "India", country_code: "IN", admin1: "Telangana", timezone: "Asia/Kolkata" },
+          {
+            name: "Hyderabad",
+            latitude: 17.38,
+            longitude: 78.48,
+            country: "India",
+            country_code: "IN",
+            admin1: "Telangana",
+            timezone: "Asia/Kolkata",
+          },
         ],
       },
     });

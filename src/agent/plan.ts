@@ -43,7 +43,11 @@ export const planJsonSchema = {
   type: "object",
   properties: {
     headline: { type: "string", description: "One sentence summary of today's situation and the single most important advice." },
-    risk_level: { type: "string", enum: ["low", "moderate", "high", "very_high", "severe"], description: "Overall risk for THIS household today." },
+    risk_level: {
+      type: "string",
+      enum: ["low", "moderate", "high", "very_high", "severe"],
+      description: "Overall risk for THIS household today.",
+    },
     routine: {
       type: "array",
       description: "Time-ordered low-exposure routine for today/tomorrow using the clean windows found.",

@@ -80,7 +80,9 @@ export function estimateDayExposure(input: DayExposureInput): DayExposureResult 
     planAwayHours += p.minutes / 60;
     const rate = (mode: CommuteMode) => BREATHING_RATE_M3_PER_HOUR[COMMUTE[mode].intensity];
     add(
-      planMode === commute.mode ? `Commute (${COMMUTE[commute.mode].label})` : `Commute (${COMMUTE[commute.mode].label} → ${COMMUTE[planMode].label})`,
+      planMode === commute.mode
+        ? `Commute (${COMMUTE[commute.mode].label})`
+        : `Commute (${COMMUTE[commute.mode].label} → ${COMMUTE[planMode].label})`,
       { dose: u.micrograms, volume: rate(commute.mode) * (u.minutes / 60) },
       { dose: p.micrograms, volume: rate(planMode) * (p.minutes / 60) },
     );

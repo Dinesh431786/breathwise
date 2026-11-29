@@ -35,7 +35,9 @@ const LON = 72.88;
 
 function makeAgent(model: ModelClient, overrides: Partial<ConstructorParameters<typeof AirQualityAgent>[0]> = {}) {
   const { impl } = fakeFetch({
-    "geocoding-api": { results: [{ name: "Mumbai", latitude: LAT, longitude: LON, country: "India", country_code: "IN", admin1: "Maharashtra" }] },
+    "geocoding-api": {
+      results: [{ name: "Mumbai", latitude: LAT, longitude: LON, country: "India", country_code: "IN", admin1: "Maharashtra" }],
+    },
     "air-quality-api": makeAirPayload({ currentTime: "2026-11-29T08:00", pm25: diurnalPm25(72) }),
   });
   return new AirQualityAgent({
@@ -103,7 +105,10 @@ describe("AirQualityAgent", () => {
 
   it("returns tool errors to the model so it can recover", async () => {
     const model = new ScriptedModel({
-      primary: [toolTurn(call("get_air_quality", { latitude: 500, longitude: 0 }), call("launch_rockets", {})), answer("Sorry, try another city.")],
+      primary: [
+        toolTurn(call("get_air_quality", { latitude: 500, longitude: 0 }), call("launch_rockets", {})),
+        answer("Sorry, try another city."),
+      ],
     });
     const result = await makeAgent(model).run(planInput);
     expect(result.steps.map((s) => s.ok)).toEqual([false, false]);
@@ -158,7 +163,12 @@ describe("AirQualityAgent", () => {
       primary: [
         toolTurn(
           call("get_air_quality", { latitude: LAT, longitude: LON }),
-          call("estimate_impact", { latitude: LAT, longitude: LON, actions: [], commute: { from_mode: "bus", to_mode: "metro", one_way_km: 8 } }),
+          call("estimate_impact", {
+            latitude: LAT,
+            longitude: LON,
+            actions: [],
+            commute: { from_mode: "bus", to_mode: "metro", one_way_km: 8 },
+          }),
         ),
         toolTurn(call("show_plan", validPlan)),
       ],

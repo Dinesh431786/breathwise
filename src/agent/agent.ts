@@ -1,12 +1,10 @@
 import type { Content, Part } from "@google/genai";
 import { ZodError } from "zod";
-import { indiaAqi, type AqiCategory, type AqiResult } from "../services/aqi.js";
-import { estimateDayExposure, type DayExposureResult } from "../services/dayExposure.js";
-import { cigarettesPerDay } from "../services/exposure.js";
-import type { CommuteMode } from "../services/impact.js";
+import type { DayExposureResult } from "../services/dayExposure.js";
 import type { ModelClient } from "./gemini.js";
 import type { Plan } from "./plan.js";
 import { buildSystemInstruction, describeProfile, type HouseholdProfile } from "./prompt.js";
+import { toAirCard, toDayExposure, type AirCard } from "./results.js";
 import { createToolHandlers, isToolName, stepLabel, toolDeclarations, type ToolContext, type ToolDeps } from "./tools.js";
 
 export interface ChatTurn {
@@ -25,17 +23,6 @@ export interface AgentStep {
   label: string;
   ok: boolean;
   ms: number;
-}
-
-export interface AirCard {
-  place: string | null;
-  observedAt: string;
-  aqi: AqiResult;
-  pm25: number;
-  pm10: number | null;
-  no2: number | null;
-  cigarettesToday: number;
-  hourly: Array<{ time: string; pm25: number; aqi: number; category: AqiCategory }>;
 }
 
 export interface AgentResult {
@@ -67,9 +54,7 @@ export interface AgentOptions {
 }
 
 /** Live progress events, streamed to the UI while the agent works. */
-export type AgentEvent =
-  | { type: "model"; model: string; reason: "start" | "fallback" }
-  | { type: "step"; step: AgentStep };
+export type AgentEvent = { type: "model"; model: string; reason: "start" | "fallback" } | { type: "step"; step: AgentStep };
 
 export interface RunHooks {
   onEvent?: (event: AgentEvent) => void;
@@ -104,69 +89,6 @@ function toContents(input: AgentInput): Content[] {
     const isLast = index === turns.length - 1;
     if (isLast && turn.role === "user" && input.profile) parts.push({ text: describeProfile(input.profile) });
     return { role: turn.role === "user" ? "user" : "model", parts };
-  });
-}
-
-function toAirCard(ctx: ToolContext): AirCard | null {
-  const air = ctx.air;
-  if (!air) return null;
-  // The full 48-hour forecast the agent searches, so every clean window it picks is visible.
-  const hourly = air.hourly
-    .slice(0, 48)
-    .filter((h): h is typeof h & { pm25: number } => h.pm25 != null)
-    .map((h) => {
-      const aqi = indiaAqi(h.pm25, h.pm10);
-      return { time: h.time, pm25: Math.round(h.pm25), aqi: aqi.value, category: aqi.category };
-    });
-  // "Breathing this air for a day" uses the next 24 hours only.
-  const next24 = hourly.slice(0, 24);
-  const avg = next24.length ? next24.reduce((s, h) => s + h.pm25, 0) / next24.length : air.current.pm25;
-  const place = ctx.place ? `${ctx.place.name}${ctx.place.region ? `, ${ctx.place.region}` : ""}` : null;
-  return {
-    place,
-    observedAt: air.observedAt,
-    aqi: air.indiaAqi,
-    pm25: Math.round(air.current.pm25),
-    pm10: air.current.pm10 == null ? null : Math.round(air.current.pm10),
-    no2: air.current.no2 == null ? null : Math.round(air.current.no2),
-    cigarettesToday: cigarettesPerDay(avg),
-    hourly,
-  };
-}
-
-const AIRING_ACTIVITY = /\b(air(ing)?|ventilat\w*|windows?)\b/i;
-
-/**
- * Builds the daily smog-dose budget for a finished plan from the household
- * profile and the tool results (live forecast, clean windows, chosen commute swap).
- */
-export function toDayExposure(ctx: ToolContext, profile: HouseholdProfile | undefined): DayExposureResult | null {
-  if (!ctx.plan || !ctx.air || !profile) return null;
-  const next24 = ctx.air.hourly
-    .slice(0, 24)
-    .map((h) => h.pm25)
-    .filter((v): v is number => v != null);
-  if (next24.length === 0) return null;
-  const ambientAvgPm25 = next24.reduce((sum, v) => sum + v, 0) / next24.length;
-
-  const activity = ctx.windows.find((w) => w.best.length > 0 && !AIRING_ACTIVITY.test(w.activity));
-  const commuteMode: CommuteMode | undefined =
-    profile.commuteMode && profile.commuteMode !== "work_from_home" ? profile.commuteMode : undefined;
-  const planMode = ctx.commuteSwap && ctx.commuteSwap.from === commuteMode ? ctx.commuteSwap.to : undefined;
-
-  return estimateDayExposure({
-    ambientAvgPm25,
-    hasPurifier: profile.hasPurifier,
-    commute: commuteMode && profile.commuteKm ? { mode: commuteMode, planMode, oneWayKm: profile.commuteKm } : undefined,
-    activity: activity
-      ? {
-          label: activity.activity,
-          hours: activity.durationHours,
-          intensity: activity.intensity,
-          usualPm25: ambientAvgPm25,
-          planPm25: activity.best[0]!.avgPm25,
-        }
-      : undefined,
   });
 }
 
@@ -228,8 +150,7 @@ export class AirQualityAgent {
     const steps: AgentStep[] = [];
     const contents = toContents(input);
     const systemInstruction = buildSystemInstruction(input.language);
-    const timeoutMs =
-      modelName === this.options.primaryModel ? this.options.primaryTurnTimeoutMs : this.options.fallbackTurnTimeoutMs;
+    const timeoutMs = modelName === this.options.primaryModel ? this.options.primaryTurnTimeoutMs : this.options.fallbackTurnTimeoutMs;
     let lastText = "";
 
     for (let turn = 0; turn < this.options.maxSteps; turn++) {

@@ -75,11 +75,7 @@ function ventilationAdviceFor(bestPm25: number | undefined): string {
  * Finds the cleanest contiguous time windows in the hourly forecast — the core
  * "when should we go out / exercise / open windows" answer.
  */
-export function findCleanWindows(
-  hourly: HourlyReading[],
-  currentPm25: number,
-  options: CleanWindowOptions,
-): CleanWindowResult {
+export function findCleanWindows(hourly: HourlyReading[], currentPm25: number, options: CleanWindowOptions): CleanWindowResult {
   const { durationHours, earliestHour, latestHour, count, intensity } = options;
   const candidates: TimeWindow[] = [];
 

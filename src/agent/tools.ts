@@ -184,8 +184,7 @@ function summariseAir(air: AirSnapshot, place?: Place) {
 function hoursForDay(air: AirSnapshot, day: "today" | "tomorrow" | "next_48h") {
   if (day === "next_48h") return air.hourly;
   const today = air.observedAt.slice(0, 10);
-  const target =
-    day === "today" ? today : new Date(Date.parse(`${today}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
+  const target = day === "today" ? today : new Date(Date.parse(`${today}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
   return air.hourly.filter((h) => h.time.startsWith(target));
 }
 

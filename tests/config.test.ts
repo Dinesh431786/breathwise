@@ -32,7 +32,9 @@ describe("loadConfig", () => {
 
 describe("gemini helpers", () => {
   it("extracts visible text and skips thought parts", () => {
-    expect(extractText({ role: "model", parts: [{ text: "secret", thought: true }, { text: " Hello " }, { functionCall: { name: "x" } }] })).toBe("Hello");
+    expect(
+      extractText({ role: "model", parts: [{ text: "secret", thought: true }, { text: " Hello " }, { functionCall: { name: "x" } }] }),
+    ).toBe("Hello");
     expect(extractText(undefined)).toBe("");
   });
 
